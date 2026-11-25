@@ -90,6 +90,11 @@ struct sab_surface {
 /* Maps an IDirectDrawSurface7 (or IDirectDrawSurface/IDirect3DTexture2
  * alias of the same object) guest VA to its surface, or NULL. */
 struct sab_surface* sab_surface_from_guest(uint32_t iface_va);
+/* Maps an HDC returned by IDirectDrawSurface7::GetDC to its surface, or NULL
+ * when the DC is not a DirectDraw DC. runtime/user32 uses this to draw GDI
+ * text into the surface's pixels. DirectDraw DC handles are 0x00DC0001 and
+ * up; user32 must not allocate GDI DC handles in 0x00DC0000-0x00DCFFFF. */
+struct sab_surface* sab_surface_from_dc(uint32_t dc);
 
 /* Makes the GL texture current with `pixels` (converting the format). */
 void sab_surface_upload(struct sab_surface* s);
