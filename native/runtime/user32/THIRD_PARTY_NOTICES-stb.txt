@@ -1,0 +1,15 @@
+stb_truetype.h
+==============
+
+`stb_truetype.h` in this directory is stb_truetype 1.26, taken from Dear
+ImGui's `imstb_truetype.h` (a warning-fix fork of the upstream single-header
+library; the "[DEAR IMGUI]" markers are preserved). It is used only for
+TrueType glyph rasterisation and metrics in `gdi_text.c`.
+
+Upstream: https://github.com/nothings/stb (public domain / MIT, choose either)
+Fork:     https://github.com/ocornut/imgui (MIT)
+
+The complete dual-license text is at the bottom of `stb_truetype.h`.
+No font files are vendored: `CreateFontA` loads DejaVu Sans, Liberation Sans
+or FreeSans from the system at runtime (see `gdi_text.c`), or the file named
+by the `SAB_FONT` environment variable.
