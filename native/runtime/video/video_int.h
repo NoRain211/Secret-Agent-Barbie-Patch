@@ -13,6 +13,16 @@
 
 #define VIDEO_MAX_DEVICES 16
 #define VIDEO_RECT_INVALID 0x7fffffff
+#define CD_MAX_TRACKS 100
+
+/* One ripped Red Book track (a PCM WAV file, see README). */
+struct cd_track {
+  uint32_t number;
+  char path[4096];
+  uint32_t rate, channels, bits, block_align;
+  uint32_t data_offset, data_bytes;
+  double duration;
+};
 
 enum video_state {
   VIDEO_STOPPED = 0,
@@ -57,6 +67,23 @@ struct video_device {
   audio_decoder* audio;
   SDL_AudioStream* stream;
   uint32_t audio_chunk;
+
+  /* CD audio (mciSendCommandA with device type "cdaudio"). */
+  struct cd_track* cd_tracks;
+  uint32_t cd_track_count;
+  bool cd_media_present;
+  double cd_total_seconds;
+  uint32_t cd_first_index, cd_last_index; /* selection, inclusive */
+  double cd_start_offset;                 /* seconds into the first track */
+  double cd_end_offset;                   /* seconds into the last track */
+  double cd_selected_seconds;
+  double cd_position_seconds;             /* stopped position */
+  uint32_t cd_current_track;
+  void* cd_feed;                          /* cdaudio.c feeder context */
+  SDL_AudioStream* cd_stream;
+  bool cd_playing;
+  bool cd_finished;
+  uint64_t cd_start_ns;
 };
 
 struct video_device* video_device_alloc(void);

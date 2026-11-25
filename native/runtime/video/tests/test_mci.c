@@ -61,6 +61,45 @@ static bool write_file(const char* path, const uint8_t* data, size_t size) {
   return ok;
 }
 
+/* Minimal PCM WAV writer for the CD-audio tests. */
+static bool write_wav(const char* path, uint32_t rate, uint16_t channels,
+                      uint16_t bits, double seconds) {
+  uint32_t frames = (uint32_t)(seconds * (double)rate);
+  uint32_t block = (uint32_t)channels * ((bits + 7u) / 8u);
+  uint32_t data_bytes = frames * block;
+  FILE* f = fopen(path, "wb");
+  if (!f) return false;
+  uint8_t hdr[44];
+  memcpy(hdr, "RIFF", 4);
+  uint32_t riff = 36 + data_bytes;
+  memcpy(hdr + 4, &riff, 4);
+  memcpy(hdr + 8, "WAVEfmt ", 8);
+  uint32_t fmt_size = 16;
+  memcpy(hdr + 16, &fmt_size, 4);
+  uint16_t tag = 1;
+  memcpy(hdr + 20, &tag, 2);
+  memcpy(hdr + 22, &channels, 2);
+  memcpy(hdr + 24, &rate, 4);
+  uint32_t byte_rate = rate * block;
+  memcpy(hdr + 28, &byte_rate, 4);
+  uint16_t align = (uint16_t)block;
+  memcpy(hdr + 32, &align, 2);
+  memcpy(hdr + 34, &bits, 2);
+  memcpy(hdr + 36, "data", 4);
+  memcpy(hdr + 40, &data_bytes, 4);
+  bool ok = fwrite(hdr, 1, sizeof(hdr), f) == sizeof(hdr);
+  uint8_t samples[512];
+  uint32_t left = data_bytes;
+  while (ok && left) {
+    uint32_t n = left < sizeof(samples) ? left : (uint32_t)sizeof(samples);
+    memset(samples, 0x10, n);
+    if (fwrite(samples, 1, n, f) != n) ok = false;
+    left -= n;
+  }
+  fclose(f);
+  return ok;
+}
+
 static uint32_t mci_call(uint32_t va, uint32_t id, uint32_t msg,
                          uint32_t flags, uint32_t params) {
   return sab_test_call(va, 4, id, msg, flags, params);
@@ -259,8 +298,9 @@ int main(void) {
     unlink(p16);
   }
 
-  /* The game's CD audio helper opens the "cdaudio" device; accept it as a
-   * silent stub. */
+  /* The game's CD audio helper opens the "cdaudio" device.  Without ripped
+   * tracks the device reports no media and PLAY fails like a drive without
+   * an audio disc. */
   {
     uint32_t p = sab_guest_alloc(32, 4);
     sab_wr32(p + 8, sab_guest_strdup("cdaudio"));
@@ -269,9 +309,68 @@ int main(void) {
     SAB_CHECK(cd != 0);
     SAB_CHECK(status_item(mci, cd, MCI_STATUS_READY) == 1);
     SAB_CHECK(status_item(mci, cd, MCI_STATUS_MEDIA_PRESENT) == 0);
-    SAB_CHECK(mci_call(mci, cd, MCI_PLAY, 0, sab_guest_alloc(16, 4)) == 0);
+    SAB_CHECK(status_item(mci, cd, MCI_STATUS_TIME_FORMAT) == MCI_FORMAT_TMSF);
+    SAB_CHECK(mci_call(mci, cd, MCI_PLAY, 0, sab_guest_alloc(16, 4)) ==
+              MCIERR_HARDWARE);
     SAB_CHECK(mci_call(mci, cd, MCI_STOP, 0, 0) == 0);
     SAB_CHECK(mci_call(mci, cd, MCI_CLOSE, 0, 0) == 0);
+  }
+
+  /* With ripped tracks (Music/TrackNN.wav, case-insensitive) the device
+   * plays them and posts MM_MCINOTIFY on completion. */
+  {
+    char music[512], t2[600], t3[600];
+    snprintf(music, sizeof(music), "%s/Music", dir);
+    SAB_CHECK(mkdir(music, 0755) == 0);
+    snprintf(t2, sizeof(t2), "%s/Track02.wav", music);
+    snprintf(t3, sizeof(t3), "%s/track03.WAV", music);
+    SAB_CHECK(write_wav(t2, 8000, 1, 16, 0.12));
+    SAB_CHECK(write_wav(t3, 8000, 2, 16, 0.10));
+
+    uint32_t p = sab_guest_alloc(32, 4);
+    sab_wr32(p + 8, sab_guest_strdup("cdaudio"));
+    SAB_CHECK(mci_call(mci, 0, MCI_OPEN, MCI_OPEN_TYPE, p) == 0);
+    uint32_t cd = sab_rd32(p + 4);
+    SAB_CHECK(cd != 0);
+    SAB_CHECK(status_item(mci, cd, MCI_STATUS_MEDIA_PRESENT) == 1);
+    SAB_CHECK(status_item(mci, cd, MCI_STATUS_NUMBER_OF_TRACKS) == 2);
+    SAB_CHECK(status_item(mci, cd, MCI_STATUS_LENGTH) != 0);
+    SAB_CHECK(status_item(mci, cd, MCI_STATUS_CURRENT_TRACK) == 2);
+
+    /* MCI_PLAY with MCI_NOTIFY|MCI_FROM, dwFrom = TMSF track 2. */
+    uint32_t pp = sab_guest_alloc(16, 4);
+    sab_wr32(pp + 0, 0x2222);
+    sab_wr32(pp + 4, 2); /* track 2 */
+    SAB_CHECK(mci_call(mci, cd, MCI_PLAY, MCI_NOTIFY | MCI_FROM, pp) == 0);
+    /* The SDL dummy driver may consume the whole 0.12 s clip before the
+     * first poll, so only the final state and notification are asserted. */
+    uint32_t mode = MCI_MODE_PLAY;
+    for (int i = 0; i < 400 && mode == MCI_MODE_PLAY; ++i) {
+      sleep_ms(10);
+      mode = status_item(mci, cd, MCI_STATUS_MODE);
+    }
+    SAB_CHECK(mode == MCI_MODE_STOP);
+    uint32_t hwnd = 0, wparam = 0, lparam = 0;
+    SAB_CHECK(sab_video_take_notify(&hwnd, &wparam, &lparam) == 1);
+    SAB_CHECK(hwnd == 0x2222);
+    SAB_CHECK(wparam == MCI_NOTIFY_SUCCESSFUL);
+    SAB_CHECK(lparam == cd);
+    SAB_CHECK(status_item(mci, cd, MCI_STATUS_POSITION) != 0);
+
+    /* Whole-disc playback, then stop. */
+    uint32_t all = sab_guest_alloc(16, 4);
+    SAB_CHECK(mci_call(mci, cd, MCI_PLAY, 0, all) == 0);
+    SAB_CHECK(mci_call(mci, cd, MCI_STOP, 0, 0) == 0);
+    SAB_CHECK(status_item(mci, cd, MCI_STATUS_MODE) == MCI_MODE_STOP);
+
+    /* A track that does not exist is out of range. */
+    uint32_t bad = sab_guest_alloc(16, 4);
+    sab_wr32(bad + 4, 9);
+    SAB_CHECK(mci_call(mci, cd, MCI_PLAY, MCI_FROM, bad) == MCIERR_OUTOFRANGE);
+    SAB_CHECK(mci_call(mci, cd, MCI_CLOSE, 0, 0) == 0);
+    unlink(t2);
+    unlink(t3);
+    rmdir(music);
   }
 
   SDL_Quit();
