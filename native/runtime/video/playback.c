@@ -8,6 +8,8 @@
 
 #include "mci_defs.h"
 #include "sab/gfx.h"
+#include "cdaudio.h"
+#include "frame_decode.h"
 #include "sab_video_notify.h"
 
 static struct video_device g_devices[VIDEO_MAX_DEVICES];
@@ -135,6 +137,7 @@ static void close_audio(struct video_device* dev) {
 
 static void free_contents(struct video_device* dev) {
   close_audio(dev);
+  cd_audio_free(dev);
   audio_destroy(dev->audio);
   dev->audio = NULL;
   if (dev->cinepak) {
@@ -172,107 +175,11 @@ struct video_device* video_device_lookup(uint32_t id) {
 }
 
 /* ── Decoding ──────────────────────────────────────────────────────────── */
-static uint8_t mask_channel(uint32_t v, uint32_t mask) {
-  if (!mask) return 0;
-  int shift = 0;
-  while (!(mask & 1u)) {
-    mask >>= 1;
-    shift++;
-    if (shift > 31) return 0;
-  }
-  int bits = 0;
-  uint32_t m = mask;
-  while (m & 1u) {
-    bits++;
-    m >>= 1;
-  }
-  uint32_t value = (v >> shift) & ((1u << bits) - 1u);
-  if (bits == 0) return 0;
-  return (uint8_t)((value * 255u) / ((1u << bits) - 1u));
-}
-
-static uint8_t scale5(uint32_t v) {
-  return (uint8_t)((v * 255u) / 31u);
-}
-
-static bool decode_dib(struct video_device* dev, const uint8_t* data,
-                       uint32_t size) {
-  const avi_stream* v = &dev->avi.video;
-  uint32_t bpp = v->bit_count;
-  if (bpp != 8 && bpp != 16 && bpp != 24 && bpp != 32) return false;
-  uint64_t stride64 = ((uint64_t)v->width * bpp + 31u) / 32u * 4u;
-  if (stride64 == 0 || stride64 > 0xFFFFFFFFu) return false;
-  uint32_t stride = (uint32_t)stride64;
-  uint32_t rows = v->height;
-  if ((uint64_t)stride * rows > size) {
-    rows = (uint32_t)(size / stride);
-    if (rows == 0) return false;
-  }
-  uint8_t* out = dev->rgba;
-  for (uint32_t y = 0; y < v->height; ++y) {
-    uint32_t sy = v->top_down ? y : (v->height - 1u - y);
-    if (sy >= rows) {
-      memset(out + (size_t)y * v->width * 4, 0, (size_t)v->width * 4);
-      for (uint32_t x = 0; x < v->width; ++x)
-        out[((size_t)y * v->width + x) * 4 + 3] = 255;
-      continue;
-    }
-    const uint8_t* src = data + (size_t)sy * stride;
-    for (uint32_t x = 0; x < v->width; ++x) {
-      uint8_t r = 0, g = 0, b = 0;
-      if (bpp == 8) {
-        uint8_t idx = src[x];
-        uint32_t entry = idx < v->palette_count ? v->palette[idx] : 0;
-        r = (uint8_t)(entry >> 16);
-        g = (uint8_t)(entry >> 8);
-        b = (uint8_t)entry;
-      } else if (bpp == 16) {
-        uint32_t px = (uint32_t)src[2 * x] | ((uint32_t)src[2 * x + 1] << 8);
-        if (v->compression == 3 && (v->red_mask | v->green_mask | v->blue_mask))
-          r = mask_channel(px, v->red_mask),
-          g = mask_channel(px, v->green_mask),
-          b = mask_channel(px, v->blue_mask);
-        else
-          r = scale5((px >> 10) & 31u), g = scale5((px >> 5) & 31u),
-          b = scale5(px & 31u);
-      } else if (bpp == 24) {
-        const uint8_t* p = src + 3 * x;
-        b = p[0];
-        g = p[1];
-        r = p[2];
-      } else {
-        const uint8_t* p = src + 4 * x;
-        if (v->compression == 3 && (v->red_mask | v->green_mask | v->blue_mask)) {
-          uint32_t px = (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
-                        ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-          r = mask_channel(px, v->red_mask);
-          g = mask_channel(px, v->green_mask);
-          b = mask_channel(px, v->blue_mask);
-        } else {
-          b = p[0];
-          g = p[1];
-          r = p[2];
-        }
-      }
-      size_t o = ((size_t)y * v->width + x) * 4;
-      out[o + 0] = r;
-      out[o + 1] = g;
-      out[o + 2] = b;
-      out[o + 3] = 255;
-    }
-  }
-  return true;
-}
-
 static bool decode_one(struct video_device* dev, uint32_t index) {
   uint32_t size = 0;
   const uint8_t* data = avi_frame_data(&dev->avi, index, &size);
   if (!data || size == 0) return dev->have_frame;
-  bool ok;
-  if (dev->cinepak)
-    ok = cinepak_decode_frame(dev->cinepak, data, size);
-  else
-    ok = decode_dib(dev, data, size);
+  bool ok = video_decode_frame(&dev->avi, dev->cinepak, dev->rgba, data, size);
   if (ok) dev->have_frame = true;
   return ok;
 }
@@ -398,13 +305,7 @@ uint32_t video_device_play(struct video_device* dev, uint32_t from,
   if (!dev || !dev->used) return MCIERR_INVALID_DEVICE_ID;
   dev->notify = notify;
   dev->notify_hwnd = notify_hwnd;
-  if (dev->cd_audio) {
-    dev->state = VIDEO_PLAYING;
-    dev->play_start_ns = now_ns();
-    dev->play_start_frame = 0;
-    dev->end_frame = 0;
-    return 0;
-  }
+  if (dev->cd_audio) return MCIERR_UNSUPPORTED_FUNCTION;
   if (!dev->avi_open) return MCIERR_DEVICE_NOT_READY;
   if (dev->frame_count == 0) return MCIERR_DEVICE_NOT_READY;
   if (from >= dev->frame_count) from = dev->frame_count - 1;
@@ -464,8 +365,12 @@ uint32_t video_device_play(struct video_device* dev, uint32_t from,
 }
 
 void video_device_advance(struct video_device* dev) {
-  if (!dev || !dev->used || dev->state != VIDEO_PLAYING || dev->cd_audio)
+  if (!dev || !dev->used) return;
+  if (dev->cd_audio) {
+    cd_audio_tick(dev);
     return;
+  }
+  if (dev->state != VIDEO_PLAYING) return;
   if (!dev->avi_open || dev->frame_count == 0) {
     dev->state = VIDEO_STOPPED;
     return;
@@ -494,6 +399,7 @@ void video_device_advance(struct video_device* dev) {
 uint32_t video_device_stop(struct video_device* dev, bool notify,
                            uint32_t notify_hwnd) {
   if (!dev) return MCIERR_INVALID_DEVICE_ID;
+  if (dev->cd_audio) return cd_audio_stop(dev, notify, notify_hwnd);
   dev->notify = notify;
   dev->notify_hwnd = notify_hwnd;
   if (dev->state == VIDEO_PLAYING) {
@@ -513,6 +419,7 @@ uint32_t video_device_stop(struct video_device* dev, bool notify,
 
 uint32_t video_device_pause(struct video_device* dev) {
   if (!dev) return MCIERR_INVALID_DEVICE_ID;
+  if (dev->cd_audio) return cd_audio_pause(dev);
   if (dev->state == VIDEO_PLAYING) {
     video_device_advance(dev);
     dev->state = VIDEO_PAUSED;
@@ -523,6 +430,7 @@ uint32_t video_device_pause(struct video_device* dev) {
 
 uint32_t video_device_resume(struct video_device* dev) {
   if (!dev) return MCIERR_INVALID_DEVICE_ID;
+  if (dev->cd_audio) return cd_audio_resume(dev);
   if (dev->state == VIDEO_PAUSED) {
     dev->play_start_frame = dev->frame;
     dev->play_start_ns = now_ns();
@@ -534,6 +442,16 @@ uint32_t video_device_resume(struct video_device* dev) {
 
 uint32_t video_device_seek(struct video_device* dev, uint32_t frame) {
   if (!dev) return MCIERR_INVALID_DEVICE_ID;
+  if (dev->cd_audio) {
+    if (dev->state == VIDEO_PLAYING) cd_audio_stop(dev, false, 0);
+    if (!dev->cd_media_present) return MCIERR_HARDWARE;
+    if (frame >= dev->cd_track_count) frame = dev->cd_track_count - 1;
+    dev->cd_position_seconds = 0.0;
+    for (uint32_t i = 0; i < frame; ++i)
+      dev->cd_position_seconds += dev->cd_tracks[i].duration;
+    dev->cd_current_track = dev->cd_tracks[frame].number;
+    return 0;
+  }
   if (!dev->avi_open) return MCIERR_DEVICE_NOT_READY;
   if (dev->state == VIDEO_PLAYING) video_device_advance(dev);
   close_audio(dev);
@@ -586,6 +504,11 @@ uint32_t video_device_open(struct video_device* dev, const char* path,
     dev->cd_audio = true;
     dev->hwnd = parent_hwnd;
     dev->duration = 0.0;
+    dev->time_format = MCI_FORMAT_TMSF;
+    dev->state = VIDEO_STOPPED;
+    /* Absent ripped tracks mean "no disc": the device still opens so the
+     * game's CD helper can report media presence and carry on. */
+    cd_audio_scan(dev);
     return 0;
   }
   dev->cd_audio = false;

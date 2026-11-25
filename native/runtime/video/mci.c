@@ -1,19 +1,19 @@
-/* WINMM mciSendCommandA for the game's cutscene player.
+/* WINMM mciSendCommandA for the game's cutscene player and CD music.
  *
- * The AVI player is exposed as the "avivideo" MCI device.  A silent
- * "cdaudio" device is also accepted so the game's CD audio helper sees a
- * working device; there is no CD transport in this runtime.
+ * The AVI player is exposed as the "avivideo" MCI device.  The "cdaudio"
+ * device plays ripped PCM WAV tracks from SAB_GAME_DIR (see cdaudio.c) and
+ * reports no media when the disc images are absent.
  */
-#include <ctype.h>
-#include <dirent.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <unistd.h>
+#include <time.h>
 
+#include "cdaudio.h"
 #include "mci_defs.h"
+#include "paths.h"
 #include "sab/guest.h"
 #include "sab/gfx.h"
 #include "sab_video_notify.h"
@@ -21,136 +21,6 @@
 
 #define MCI_ALL_DEVICE_ID 0xFFFFFFFFu
 
-/* ── Guest helpers ─────────────────────────────────────────────────────── */
-static uint32_t guest_string(uint32_t va, char* out, size_t cap) {
-  if (cap == 0) return 0;
-  if (!va) {
-    out[0] = 0;
-    return 0;
-  }
-  size_t n = 0;
-  while (n + 1 < cap) {
-    if (va + n >= 0xFFFFFFF0u) break;
-    char c = (char)sab_rd8(va + (uint32_t)n);
-    out[n++] = c;
-    if (c == 0) return (uint32_t)(n - 1);
-  }
-  out[cap - 1] = 0;
-  return (uint32_t)(cap - 1);
-}
-
-/* ── Windows path to host path ─────────────────────────────────────────── */
-static bool file_readable(const char* path) { return access(path, R_OK) == 0; }
-
-static void normalize_element(const char* in, char* out, size_t cap) {
-  if (cap == 0) return;
-  size_t n = 0;
-  const char* p = in;
-  while (*p == ' ' || *p == '\t') p++;
-  size_t len = strlen(p);
-  while (len > 0 && (p[len - 1] == ' ' || p[len - 1] == '\t')) len--;
-  for (size_t i = 0; i < len && n + 1 < cap; ++i) {
-    char c = p[i];
-    if (c == '\\') c = '/';
-    out[n++] = c;
-  }
-  out[n] = 0;
-  /* Strip surrounding double quotes. */
-  if (n >= 2 && out[0] == '"' && out[n - 1] == '"') {
-    memmove(out, out + 1, n - 2);
-    out[n - 2] = 0;
-    n -= 2;
-  }
-  /* Strip a Windows drive prefix. */
-  size_t start = 0;
-  if (n >= 2 && isalpha((unsigned char)out[0]) && out[1] == ':') start = 2;
-  while (start < n && out[start] == '/') start++;
-  if (start >= n) {
-    out[0] = 0;
-    return;
-  }
-  if (n - start >= 12 &&
-      strncasecmp(out + start, "secretagent/", 12) == 0)
-    start += 12;
-  if (start > 0) {
-    memmove(out, out + start, n - start + 1);
-    n -= start;
-  }
-}
-
-static bool resolve_case_insensitive(const char* base, const char* rel,
-                                     char* out, size_t cap) {
-  char cur[4096];
-  if (snprintf(cur, sizeof(cur), "%s", base) >= (int)sizeof(cur)) return false;
-  const char* p = rel;
-  while (*p) {
-    while (*p == '/') p++;
-    if (!*p) break;
-    const char* slash = strchr(p, '/');
-    size_t n = slash ? (size_t)(slash - p) : strlen(p);
-    if (n == 1 && p[0] == '.') {
-      p = slash ? slash + 1 : p + n;
-      continue;
-    }
-    if (n == 2 && p[0] == '.' && p[1] == '.') return false;
-    char comp[512];
-    if (n == 0 || n >= sizeof(comp)) return false;
-    memcpy(comp, p, n);
-    comp[n] = 0;
-    char next[4096];
-    if (snprintf(next, sizeof(next), "%s/%s", cur, comp) >= (int)sizeof(next))
-      return false;
-    if (file_readable(next)) {
-      snprintf(cur, sizeof(cur), "%s", next);
-    } else {
-      DIR* dir = opendir(cur);
-      if (!dir) return false;
-      char match[512];
-      bool found = false;
-      struct dirent* ent;
-      while ((ent = readdir(dir)) != NULL) {
-        if (strcasecmp(ent->d_name, comp) == 0) {
-          snprintf(match, sizeof(match), "%s", ent->d_name);
-          found = true;
-          break;
-        }
-      }
-      closedir(dir);
-      if (!found) return false;
-      if (snprintf(next, sizeof(next), "%s/%s", cur, match) >=
-          (int)sizeof(next))
-        return false;
-      snprintf(cur, sizeof(cur), "%s", next);
-    }
-    p = slash ? slash + 1 : p + n;
-  }
-  if (snprintf(out, cap, "%s", cur) >= (int)cap) return false;
-  return file_readable(out);
-}
-
-static bool resolve_element(const char* raw, char* out, size_t cap) {
-  if (!raw || !*raw) return false;
-  if (file_readable(raw)) {
-    snprintf(out, cap, "%s", raw);
-    return true;
-  }
-  char norm[2048];
-  normalize_element(raw, norm, sizeof(norm));
-  if (!norm[0]) return false;
-  const char* base = getenv("SAB_GAME_DIR");
-  if (!base || !*base) base = ".";
-  if (resolve_case_insensitive(base, norm, out, cap)) return true;
-  if (strncasecmp(norm, "video/", 6) != 0) {
-    char with_video[2100];
-    if (snprintf(with_video, sizeof(with_video), "Video/%s", norm) <
-        (int)sizeof(with_video)) {
-      if (resolve_case_insensitive(base, with_video, out, cap)) return true;
-    }
-  }
-  return false;
-}
-
-/* ── Devices ───────────────────────────────────────────────────────────── */
 /* Device slots live in playback.c; ids are 1-based slot indices. */
 
 /* ── Time conversion ───────────────────────────────────────────────────── */
@@ -190,19 +60,19 @@ static uint32_t do_open(uint32_t flags, uint32_t params) {
     uint32_t id = sab_rd32(params + 8) & 0xFFFFu;
     if (id == MCI_DEVTYPE_ANIMATION)
       snprintf(type, sizeof(type), "avivideo");
-    else if (id == 516)
+    else if (id == MCI_DEVTYPE_CD_AUDIO)
       snprintf(type, sizeof(type), "cdaudio");
     else {
       snprintf(type, sizeof(type), "%u", id);
     }
   } else if (flags & MCI_OPEN_TYPE) {
-    guest_string(sab_rd32(params + 8), type, sizeof(type));
+    video_guest_string(sab_rd32(params + 8), type, sizeof(type));
   }
   if (flags & MCI_OPEN_ELEMENT) {
-    guest_string(sab_rd32(params + 12), element, sizeof(element));
+    video_guest_string(sab_rd32(params + 12), element, sizeof(element));
   }
   if (flags & MCI_OPEN_ALIAS) {
-    guest_string(sab_rd32(params + 16), alias, sizeof(alias));
+    video_guest_string(sab_rd32(params + 16), alias, sizeof(alias));
   }
   if (flags & (MCI_ANIM_OPEN_WS | MCI_ANIM_OPEN_PARENT)) {
     parent = sab_rd32(params + 24);
@@ -214,7 +84,7 @@ static uint32_t do_open(uint32_t flags, uint32_t params) {
   bool cd_type = type[0] && strcasecmp(type, "cdaudio") == 0;
   char host_path[4096];
   bool have_path = !cd_type && element[0] &&
-                   resolve_element(element, host_path, sizeof(host_path));
+                   video_resolve_path(element, host_path, sizeof(host_path));
   uint32_t err;
   if (!cd_type && element[0] && !have_path) {
     err = MCIERR_FILE_NOT_FOUND;
@@ -235,11 +105,75 @@ static uint32_t do_open(uint32_t flags, uint32_t params) {
   return 0;
 }
 
+static uint32_t tmsf_from_ms(uint32_t track, uint32_t ms) {
+  uint32_t total_s = ms / 1000u;
+  uint32_t frames = (ms % 1000u) * 75u / 1000u;
+  uint32_t minutes = total_s / 60u;
+  uint32_t seconds = total_s % 60u;
+  if (minutes > 255) minutes = 255;
+  if (seconds > 59) seconds = 59;
+  return (track & 0xFFu) | (minutes << 8) | (seconds << 16) |
+         ((frames & 0xFFu) << 24);
+}
+
+/* TMSF position: track number in the low byte, time within the track. */
+static uint32_t cd_position_tmsf(struct video_device* dev) {
+  uint32_t ms = cd_audio_position_ms(dev);
+  uint32_t track = cd_audio_current_track(dev);
+  double before = 0.0;
+  for (uint32_t i = 0; i < dev->cd_track_count; ++i) {
+    if (dev->cd_tracks[i].number == track) break;
+    before += dev->cd_tracks[i].duration;
+  }
+  double within = (double)ms / 1000.0 - before;
+  if (within < 0.0) within = 0.0;
+  return tmsf_from_ms(track, (uint32_t)(within * 1000.0 + 0.5));
+}
+
+static uint32_t do_status_cd(struct video_device* dev, uint32_t item) {
+  switch (item) {
+    case MCI_STATUS_LENGTH:
+      return dev->time_format == MCI_FORMAT_TMSF
+                 ? tmsf_from_ms(0, cd_audio_length_ms(dev))
+                 : cd_audio_length_ms(dev);
+    case MCI_STATUS_POSITION:
+      return dev->time_format == MCI_FORMAT_TMSF ? cd_position_tmsf(dev)
+                                                 : cd_audio_position_ms(dev);
+    case MCI_STATUS_MODE:
+      switch (dev->state) {
+        case VIDEO_PLAYING:
+          return MCI_MODE_PLAY;
+        case VIDEO_PAUSED:
+          return MCI_MODE_PAUSE;
+        default:
+          return MCI_MODE_STOP;
+      }
+    case MCI_STATUS_READY:
+      return 1;
+    case MCI_STATUS_MEDIA_PRESENT:
+      return dev->cd_media_present ? 1u : 0u;
+    case MCI_STATUS_TIME_FORMAT:
+      return dev->time_format;
+    case MCI_STATUS_NUMBER_OF_TRACKS:
+      return cd_audio_track_count(dev);
+    case MCI_STATUS_CURRENT_TRACK:
+      return cd_audio_current_track(dev);
+    default:
+      return 0xFFFFFFFFu;
+  }
+}
+
 static uint32_t do_status(struct video_device* dev, uint32_t flags,
                           uint32_t params) {
   if (!params) return MCIERR_NULL_PARAMETER_BLOCK;
   if (!(flags & MCI_STATUS_ITEM)) return MCIERR_MISSING_PARAMETER;
   uint32_t item = sab_rd32(params + 8);
+  if (dev->cd_audio) {
+    uint32_t value = do_status_cd(dev, item);
+    if (value == 0xFFFFFFFFu) return MCIERR_UNSUPPORTED_FUNCTION;
+    sab_wr32(params + 4, value);
+    return 0;
+  }
   uint32_t value = 0;
   switch (item) {
     case MCI_STATUS_LENGTH:
@@ -286,8 +220,12 @@ static uint32_t do_set(struct video_device* dev, uint32_t flags,
   if (!params) return MCIERR_NULL_PARAMETER_BLOCK;
   if (flags & MCI_SET_TIME_FORMAT) {
     uint32_t fmt = sab_rd32(params + 4);
-    if (fmt != MCI_FORMAT_MILLISECONDS && fmt != MCI_FORMAT_FRAMES)
+    if (dev->cd_audio) {
+      if (fmt != MCI_FORMAT_MILLISECONDS && fmt != MCI_FORMAT_TMSF)
+        return MCIERR_BAD_TIME_FORMAT;
+    } else if (fmt != MCI_FORMAT_MILLISECONDS && fmt != MCI_FORMAT_FRAMES) {
       return MCIERR_BAD_TIME_FORMAT;
+    }
     dev->time_format = fmt;
   }
   return 0;
@@ -297,12 +235,30 @@ static uint32_t do_play(struct video_device* dev, uint32_t flags,
                         uint32_t params) {
   if (!params) return MCIERR_NULL_PARAMETER_BLOCK;
   uint32_t callback = sab_rd32(params + 0);
+  bool notify = (flags & MCI_NOTIFY) != 0 && callback != 0;
+  if (dev->cd_audio) {
+    bool has_from = (flags & MCI_FROM) != 0;
+    bool has_to = (flags & MCI_TO) != 0;
+    uint32_t from = has_from ? sab_rd32(params + 4) : 0;
+    uint32_t to = has_to ? sab_rd32(params + 8) : 0;
+    uint32_t err = cd_audio_play(dev, from, to, has_from, has_to, notify,
+                                 notify ? callback : 0);
+    if (err == 0 && (flags & MCI_WAIT)) {
+      while (dev->state == VIDEO_PLAYING) {
+        cd_audio_tick(dev);
+        if (dev->state != VIDEO_PLAYING) break;
+        sab_pump_events();
+        struct timespec ts = {0, 5000000L};
+        nanosleep(&ts, NULL);
+      }
+    }
+    return err;
+  }
   uint32_t from = video_device_position_frames(dev);
   uint32_t to = video_device_length_frames(dev);
   if (flags & MCI_FROM) from = units_to_frame(dev, sab_rd32(params + 4));
   if (flags & MCI_TO) to = units_to_frame(dev, sab_rd32(params + 8));
   bool wait = (flags & MCI_WAIT) != 0;
-  bool notify = (flags & MCI_NOTIFY) != 0 && callback != 0;
   return video_device_play(dev, from, to, wait, notify,
                            notify ? callback : 0);
 }
@@ -310,10 +266,27 @@ static uint32_t do_play(struct video_device* dev, uint32_t flags,
 static uint32_t do_seek(struct video_device* dev, uint32_t flags,
                         uint32_t params) {
   if (flags & MCI_SEEK_TO_START) return video_device_seek(dev, 0);
-  if (flags & MCI_SEEK_TO_END)
+  if (flags & MCI_SEEK_TO_END) {
+    if (dev->cd_audio) {
+      uint32_t last = dev->cd_track_count ? dev->cd_track_count - 1 : 0;
+      return video_device_seek(dev, last);
+    }
     return video_device_seek(dev, video_device_length_frames(dev));
+  }
   if (!params) return MCIERR_NULL_PARAMETER_BLOCK;
   if (!(flags & MCI_TO)) return MCIERR_MISSING_PARAMETER;
+  if (dev->cd_audio) {
+    uint32_t value = sab_rd32(params + 4);
+    uint32_t track = dev->time_format == MCI_FORMAT_TMSF ? (value & 0xFFu) : 1u;
+    uint32_t index = 0;
+    for (uint32_t i = 0; i < dev->cd_track_count; ++i) {
+      if (dev->cd_tracks[i].number == track) {
+        index = i;
+        break;
+      }
+    }
+    return video_device_seek(dev, index);
+  }
   return video_device_seek_units(dev, sab_rd32(params + 4), false);
 }
 
@@ -372,19 +345,19 @@ static uint32_t do_getdevcaps(struct video_device* dev, uint32_t flags,
       value = 0;
       break;
     case MCI_GETDEVCAPS_HAS_AUDIO:
-      value = dev->avi.audio.present ? 1u : 0u;
+      value = dev->cd_audio ? 1u : (dev->avi.audio.present ? 1u : 0u);
       break;
     case MCI_GETDEVCAPS_HAS_VIDEO:
       value = dev->cd_audio ? 0u : 1u;
       break;
     case MCI_GETDEVCAPS_DEVICE_TYPE:
-      value = MCI_DEVTYPE_ANIMATION;
+      value = dev->cd_audio ? MCI_DEVTYPE_CD_AUDIO : MCI_DEVTYPE_ANIMATION;
       break;
     case MCI_GETDEVCAPS_USES_FILES:
       value = dev->cd_audio ? 0u : 1u;
       break;
     case MCI_GETDEVCAPS_COMPOUND_DEVICE:
-      value = 1;
+      value = dev->cd_audio ? 0u : 1u;
       break;
     case MCI_GETDEVCAPS_CAN_EJECT:
       value = 0;
@@ -497,7 +470,13 @@ static const struct sab_export video_exports[] = {
     {"WINMM.DLL", "mciSendCommandA", 0, mci_send_command_bridge, 16},
 };
 
+/* Registers SAB_AMSTREAM!CreateAMMultiMediaStream (implemented in
+ * amstream.c); kernel32's CoCreateInstance routes CLSID_AMMultiMediaStream
+ * here. */
+void video_register_amstream(void);
+
 void sab_register_video(void) {
   sab_register_exports(video_exports,
                        sizeof(video_exports) / sizeof(video_exports[0]));
+  video_register_amstream();
 }
