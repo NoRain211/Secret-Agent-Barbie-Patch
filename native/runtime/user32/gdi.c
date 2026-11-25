@@ -179,8 +179,8 @@ static uint32_t bitmap_from_dib(uint32_t dib_va, uint32_t dib_size, bool dib_sec
     palette_count = bi.biClrUsed ? bi.biClrUsed : 256;
     if (palette_count > 256) palette_count = 256;
   }
-  size_t header_size = sizeof(BITMAPINFOHEADER);
-  if (bi.biCompression == 3) header_size += 12;
+  size_t header_size = bi.biSize >= 40 ? bi.biSize : sizeof(BITMAPINFOHEADER);
+  if (bi.biCompression == 3 && bi.biSize == sizeof(BITMAPINFOHEADER)) header_size += 12;
   size_t palette_offset = header_size;
   size_t bits_offset = header_size + (size_t)palette_count * 4;
   if (bits_offset > dib_size) return 0;
