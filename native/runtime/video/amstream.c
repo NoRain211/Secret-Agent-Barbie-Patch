@@ -1092,8 +1092,8 @@ static uint32_t create_sample_surface(struct am_stream* s) {
   memset(d, 0, sizeof(*d));
   d->dwSize = sizeof(*d);
   d->dwFlags = DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH | DDSD_PIXELFORMAT;
-  d->dwHeight = s->height;
-  d->dwWidth = s->width;
+  d->dwHeight = s->have_fmt && s->fmt_height ? s->fmt_height : s->height;
+  d->dwWidth = s->have_fmt && s->fmt_width ? s->fmt_width : s->width;
   enum sab_pixel_format fmt = s->have_fmt ? s->fmt : SAB_FMT_RGB565;
   if (fmt == SAB_FMT_UNKNOWN || fmt == SAB_FMT_Z16 || fmt == SAB_FMT_Z24S8 ||
       fmt == SAB_FMT_Z32)
@@ -1206,8 +1206,8 @@ static void fill_ddsd(struct am_stream* s, struct am_ddsd* d) {
   memset(d, 0, sizeof(*d));
   d->dwSize = sizeof(*d);
   d->dwFlags = DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH | DDSD_PIXELFORMAT;
-  d->dwHeight = s->height;
-  d->dwWidth = s->width;
+  d->dwHeight = s->have_fmt && s->fmt_height ? s->fmt_height : s->height;
+  d->dwWidth = s->have_fmt && s->fmt_width ? s->fmt_width : s->width;
   enum sab_pixel_format fmt = s->have_fmt ? s->fmt : SAB_FMT_RGB565;
   if (fmt == SAB_FMT_UNKNOWN) fmt = SAB_FMT_RGB565;
   format_to_ddpf(fmt, &d->ddpf);
