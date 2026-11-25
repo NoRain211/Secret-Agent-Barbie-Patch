@@ -56,6 +56,11 @@ bool sab_core_mem_protect(uint32_t va, uint32_t size, uint32_t page_prot);
 bool sab_core_mem_accessible(uint32_t va, uint32_t size, uint32_t page_prot);
 ```
 
+`IsBadCodePtr` must special-case synthetic host-function VAs (they are
+callable but deliberately never mapped): return FALSE when
+`sab_core_host_fn_name(va) != NULL`, otherwise use
+`sab_core_mem_accessible(va, 1, SAB_PAGE_EXECUTE_READ)`.
+
 `page_prot` takes the Win32 `PAGE_*` values passed through unchanged.
 `VirtualAlloc` should prefer `sab_core_pages_alloc(0, ...)`; fixed addresses
 inside the whole heap range (`0x02000000-0x37FFFFFF`) are deliberately
