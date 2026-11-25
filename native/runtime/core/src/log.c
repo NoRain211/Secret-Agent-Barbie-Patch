@@ -114,8 +114,9 @@ static bool plausible_stack_word(uint32_t va) {
 }
 
 static void print_guest_backtrace(uint32_t esp) {
-  if (g_mem == NULL || esp < SAB_STACK_BASE || esp >= SAB_STACK_TOP) {
-    sab_log("guest backtrace: esp 0x%08x is outside the mapped stack", esp);
+  if (g_mem == NULL || esp < SAB_STACK_BASE || esp >= SAB_STACK_TOP ||
+      !sab_core_mem_accessible(esp, 4, SAB_PAGE_READONLY)) {
+    sab_log("guest backtrace: esp 0x%08x is not readable guest stack", esp);
     return;
   }
   sab_log("guest backtrace (esp=0x%08x):", esp);
@@ -123,6 +124,7 @@ static void print_guest_backtrace(uint32_t esp) {
   for (unsigned i = 0; i < 512 && shown < 24; ++i) {
     uint64_t slot = (uint64_t)esp + i * 4u;
     if (slot + 4 > SAB_STACK_TOP) break;
+    if (!sab_core_mem_accessible((uint32_t)slot, 4, SAB_PAGE_READONLY)) break;
     uint32_t value = sab_rd32((uint32_t)slot);
     if (!plausible_stack_word(value)) continue;
     sab_log("  [esp+0x%03x] 0x%08x (nearest function 0x%08x)", i * 4u, value,
