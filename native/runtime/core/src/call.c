@@ -81,12 +81,15 @@ static _Noreturn void unknown_target(uint32_t va) {
 }
 
 void sab_icall(uint32_t va) {
-  if (g_trace_icall) {
+  /* --trace-icall logs host (runtime) calls with their names and results;
+   * calls between recompiled functions are too frequent to be useful. */
+  if (g_trace_icall && va >= SAB_HOST_FN_BASE && va < SAB_HOST_FN_LIMIT) {
     uint32_t caller = 0;
     if (g_mem != NULL && g_esp >= SAB_STACK_BASE && g_esp + 4 <= SAB_STACK_TOP) {
       caller = sab_rd32(g_esp);
     }
-    sab_log("icall 0x%08x from 0x%08x", va, caller);
+    const char* name = is_host_va(va) ? sab_core_host_fn_name(va) : NULL;
+    sab_log("call %s from 0x%08x", name ? name : "?", caller);
   }
 
   if (sab_core_seh_take_pending(va)) sab_seh_resume_pending();
@@ -102,6 +105,7 @@ void sab_icall(uint32_t va) {
     const char* saved_name = g_current_host_fn_name;
     g_current_host_fn_name = sab_core_host_fn_name(va);
     fn();
+    if (g_trace_icall) sab_log("  %s -> 0x%08x", g_current_host_fn_name, g_eax);
     g_current_host_fn_name = saved_name;
     g_ebx = saved_ebx;
     g_esi = saved_esi;

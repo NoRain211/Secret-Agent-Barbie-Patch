@@ -31,6 +31,10 @@ target_link_libraries(secret-agent-barbie PRIVATE
 if(SAB_GEN_DIR)
   include("${SAB_GEN_DIR}/sources.cmake")
   target_sources(secret-agent-barbie PRIVATE ${SAB_GEN_SOURCES})
+  # Generated code reads guest memory at several widths through the same
+  # bytes (see native/recomp/CONTRACT_REQUESTS.md).
+  set_source_files_properties(${SAB_GEN_SOURCES} PROPERTIES
+    COMPILE_OPTIONS "-fno-strict-aliasing")
   target_include_directories(secret-agent-barbie PRIVATE "${SAB_GEN_DIR}")
 else()
   target_sources(secret-agent-barbie PRIVATE src/stub_func_table.c)

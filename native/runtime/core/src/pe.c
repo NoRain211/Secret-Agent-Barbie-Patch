@@ -145,7 +145,7 @@ static bool add_section_locked(const char* name, uint32_t va, uint32_t vsize,
   }
   struct sab_core_section* s = &g_sections[g_section_count++];
   memset(s, 0, sizeof(*s));
-  strncpy(s->name, name, sizeof(s->name) - 1);
+  memcpy(s->name, name, strnlen(name, sizeof(s->name) - 1)); /* zeroed above */
   s->va = va;
   s->vsize = vsize;
   s->raw_size = raw_size;
