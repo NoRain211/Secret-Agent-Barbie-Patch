@@ -75,6 +75,10 @@ class FunctionCFG:
     jump_tables: dict[int, list[int]] = field(default_factory=dict)
     #: table entry data ranges (start_va, end_va) that are not code
     table_ranges: list[tuple[int, int]] = field(default_factory=list)
+    # .text addresses read as data through a memory operand with a register
+    # (e.g. a switch's byte index table, `mov al, [eax+table]`). Their
+    # relocations make them look like code pointers, but they are not entries.
+    data_refs: set[int] = field(default_factory=set)
     calls: set[int] = field(default_factory=set)
     tail_targets: set[int] = field(default_factory=set)
     bad_addresses: set[int] = field(default_factory=set)
@@ -174,9 +178,11 @@ class Analysis:
             functions = self._decode_all(seeds, strong, table_ranges)
             calls = set()
             ranges: set[tuple[int, int]] = set()
+            data_refs: set[int] = set()
             for cfg in functions.values():
                 calls |= cfg.calls
                 ranges.update(cfg.table_ranges)
+                data_refs |= cfg.data_refs
             calls = {c for c in calls if self.image.is_text(c)}
 
             new_strong = set(strong) | calls | {
@@ -200,13 +206,25 @@ class Analysis:
                     or s in calls
                     or s in self.discovered_tails
                 }
-            new_seeds = (set(seeds) | new_strong) - self._interior_weak(
-                functions, new_strong, new_table_ranges, seeds
+            # Start from every relocated candidate again: a seed dropped as
+            # interior to a function that later proved bogus (data decoded as
+            # code) must come back.
+            candidates = set(seeds) | set(self.text_refs) | new_strong
+            new_seeds = candidates - self._interior_weak(
+                functions, new_strong, new_table_ranges, candidates
             )
+            # Data read through a register-indexed operand is not a function,
+            # unless something really calls or tail-jumps to it.
+            not_entries = {
+                d for d in data_refs
+                if d != self.entry_va and d not in calls and d not in self.discovered_tails
+            }
+            new_strong -= not_entries
             new_seeds = {
                 s
                 for s in new_seeds
                 if self.image.is_text(s) and not self._in_ranges(s, new_table_ranges)
+                and s not in not_entries
             } | new_strong
 
             stable = (
@@ -373,6 +391,12 @@ class Analysis:
                 cfg.instructions[address] = insn
                 mnemonic = insn.mnemonic
                 nxt = insn.end_address
+                if mnemonic not in ("lea", "call", "jmp") and not mnemonic.startswith("j"):
+                    for op in insn.operands:
+                        if (op.type == "mem" and (op.mem_base or op.mem_index)
+                                and getattr(op, "mem_seg", None) not in ("fs", "gs")
+                                and self.image.is_text(op.mem_disp & 0xFFFFFFFF)):
+                            cfg.data_refs.add(op.mem_disp & 0xFFFFFFFF)
 
                 if mnemonic == "call":
                     if insn.call_target is not None:
