@@ -193,8 +193,9 @@ const uint32_t sab_recomp_entry_va = 0x004F8470u; /* PE AddressOfEntryPoint */
 ```
 
 The entry point must be present in the table (the executable dispatches it
-through `sab_icall`).  `sab_core_validate_func_table()` checks sortedness and
-non-NULL bodies at startup and aborts with a diagnostic otherwise.
+through `sab_icall`) and must equal the PE `AddressOfEntryPoint`; `main`
+checks both.  `sab_core_validate_func_table()` checks sortedness and non-NULL
+bodies at startup and aborts with a diagnostic otherwise.
 
 ## 5. Generated CMake fragment
 
@@ -227,8 +228,8 @@ Kernel32's `GetCurrentDirectoryA` should return this directory and
   code in the low byte.
 - The PE loader binds all 151 imports after module registration.  An import
   with no registered export becomes a synthetic host function that logs
-  `unimplemented: DLL!name` once and returns 0; the startup summary lists every
-  unbound import.
+  `unimplemented: import DLL!name` once and returns 0; the startup summary
+  lists every unbound import.
 - `sab_lookup_export` compares DLL names case-insensitively and treats a
   trailing `.dll` as optional; export names (like Win32 `GetProcAddress`) are
   case-sensitive.
