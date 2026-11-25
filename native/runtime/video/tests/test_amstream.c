@@ -228,6 +228,9 @@ int main(void) {
   uint32_t video = sab_rd32(vid_out);
   SAB_CHECK(video != 0);
   check_vtable(video, 15);
+  uint32_t ddraw_out = sab_guest_alloc(4, 4);
+  SAB_CHECK(vcall(video, 11, 1, ddraw_out) == S_OK_);
+  SAB_CHECK(sab_rd32(ddraw_out) == ddraw);
   SAB_CHECK(vcall(stream, IAMMMS_ADD_MEDIA_STREAM, 4, 0, purpose_a, 1, 0) ==
             S_OK_);
 

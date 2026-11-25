@@ -62,13 +62,25 @@ static void fake_CreateSurface(void) {
   g_eax = 0;
 }
 
+static void fake_ddraw_AddRef(void) { g_eax = 1; }
+static void fake_ddraw_Release(void) { g_eax = 0; }
+static void fake_ddraw_stub(void) { g_eax = 0; }
+
 static uint32_t fake_ddraw_new(void) {
   uint32_t vtable = sab_guest_alloc(4 * 7, 4);
-  /* IDirectDraw7 indices 0..5 are unused by this test; index 6 is
-   * CreateSurface.  Fill them with a harmless stub to keep the table valid. */
-  for (int i = 0; i < 7; ++i)
+  /* IDirectDraw7 indices 0..5 are unused by these tests; index 6 is
+   * CreateSurface.  AddRef/Release are valid so GetDirectDraw works. */
+  sab_wr32(vtable + 0, sab_register_host_fn("fake_ddraw_qi", fake_ddraw_stub, 16));
+  sab_wr32(vtable + 4,
+           sab_register_host_fn("fake_ddraw_addref", fake_ddraw_AddRef, 4));
+  sab_wr32(vtable + 8,
+           sab_register_host_fn("fake_ddraw_release", fake_ddraw_Release, 4));
+  for (int i = 3; i < 6; ++i)
     sab_wr32(vtable + 4 * (uint32_t)i,
-             sab_register_host_fn("fake_ddraw_stub", fake_CreateSurface, 16));
+             sab_register_host_fn("fake_ddraw_stub", fake_ddraw_stub, 16));
+  sab_wr32(vtable + 4 * 6,
+           sab_register_host_fn("fake_ddraw_createsurface", fake_CreateSurface,
+                                16));
   uint32_t obj = sab_guest_alloc(8, 8);
   sab_wr32(obj, vtable);
   return obj;
