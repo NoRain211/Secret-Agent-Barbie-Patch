@@ -168,8 +168,10 @@ static void test_primary_format(void) {
   /* A buffer smaller than the structure is rejected. */
   SAB_CHECK(com(g_primary, 5, 3, wfx_out, 4, 0) == (uint32_t)DSERR_INVALIDPARAM);
 
-  /* Playing the primary without DSSCL_WRITEPRIMARY is an error. */
-  SAB_CHECK(com(g_primary, 12, 3, 0, 0, 0) == (uint32_t)DSERR_PRIOLEVELNEEDED);
+  /* Play on the primary succeeds (the primary is implicitly always playing
+   * in DirectSound) but does not make its silence audible. */
+  SAB_CHECK(com(g_primary, 12, 3, 0, 0, DSBPLAY_LOOPING) == DS_OK);
+  SAB_CHECK(com(g_primary, 18, 0) == DS_OK);
 
   /* Only one primary buffer per device. */
   {
@@ -271,6 +273,14 @@ static void test_controls(void) {
   SAB_CHECK(com(plain, 15, 1, 0) == (uint32_t)DSERR_CONTROLUNAVAIL);
   SAB_CHECK(com(plain, 16, 1, 0) == (uint32_t)DSERR_CONTROLUNAVAIL);
   SAB_CHECK(com(plain, 17, 1, 8000) == (uint32_t)DSERR_CONTROLUNAVAIL);
+  SAB_CHECK(com(plain, 14, 1, make_wfx(2, 22050, 16)) == DS_OK);
+  {
+    uint32_t fmt = alloc_bytes(sizeof(ds_abi_wfx)), written = alloc_bytes(4);
+    SAB_CHECK(com(plain, 5, 3, fmt, 18, written) == DS_OK);
+    SAB_CHECK(sab_rd16(fmt + 2) == 2);
+    SAB_CHECK(sab_rd32(fmt + 4) == 22050);
+    SAB_CHECK(sab_rd16(fmt + 14) == 16);
+  }
   SAB_CHECK(com(plain, 2, 0) == 0);
 
   /* Format validation. */
@@ -284,9 +294,16 @@ static void get_position(uint32_t buf, uint32_t play_va, uint32_t write_va) {
 
 static void test_playback(int with_device) {
   uint32_t play = alloc_bytes(4), write = alloc_bytes(4), status = alloc_bytes(4);
-  uint32_t p0, p1, w1;
+  uint32_t p1v = alloc_bytes(4), n1v = alloc_bytes(4), p2v = alloc_bytes(4), n2v = alloc_bytes(4);
+  uint32_t base, p0, p1, w1;
 
   (void)with_device;
+
+  /* Remember where the audio lives: Lock on an already stopped buffer at
+   * DSBLOCK_FROMWRITECURSOR must hand back base + write cursor. */
+  SAB_CHECK(com(g_music, 11, 7, 0, 0, p1v, n1v, p2v, n2v, DSBLOCK_ENTIREBUFFER) == DS_OK);
+  base = sab_rd32(p1v);
+  SAB_CHECK(com(g_music, 19, 4, base, 352800, 0, 0) == DS_OK);
 
   SAB_CHECK(com(g_music, 9, 1, status) == DS_OK);
   SAB_CHECK(sab_rd32(status) == 0);
@@ -329,6 +346,14 @@ static void test_playback(int with_device) {
   SDL_Delay(60);
   get_position(g_music, play, write);
   SAB_CHECK(sab_rd32(play) == p0); /* a stopped buffer does not advance */
+
+  /* DSBLOCK_FROMWRITECURSOR starts at the write cursor. */
+  if (sab_rd32(write) + 64u <= 352800u) {
+    SAB_CHECK(com(g_music, 11, 7, 0, 64, p1v, n1v, p2v, n2v, DSBLOCK_FROMWRITECURSOR) == DS_OK);
+    SAB_CHECK(sab_rd32(p1v) == base + sab_rd32(write));
+    SAB_CHECK(sab_rd32(n1v) == 64);
+    SAB_CHECK(com(g_music, 19, 4, sab_rd32(p1v), 64, 0, 0) == DS_OK);
+  }
 
   /* SetCurrentPosition rewinds. */
   SAB_CHECK(com(g_music, 13, 1, 0) == DS_OK);
@@ -462,6 +487,15 @@ static void test_query_interfaces(void) {
   SAB_CHECK(com(g_music, 0, 2, make_iid(iid_3dlistener), out) == (uint32_t)DS_E_NOINTERFACE);
 }
 
+static void test_primary_recreate(void) {
+  /* Releasing the primary must free the device slot so another primary can be
+   * created (the game may reconfigure its output). */
+  SAB_CHECK(com(g_primary, 2, 0) == 0);
+  g_primary = create_buffer(make_desc(DSBCAPS_PRIMARYBUFFER | DSBCAPS_CTRLVOLUME, 0, 0));
+  SAB_CHECK(com(g_primary, 14, 1, make_wfx(2, 44100, 16)) == DS_OK);
+  SAB_CHECK(com(g_primary, 2, 0) == 0);
+}
+
 int main(int argc, char** argv) {
   int no_device = argc > 1 && strcmp(argv[1], "nodevice") == 0;
 
@@ -478,6 +512,7 @@ int main(int argc, char** argv) {
   test_play_through();
   test_duplicate();
   test_query_interfaces();
+  test_primary_recreate();
 
   printf("dsound api test passed (%s)\n", no_device ? "no device" : "dummy device");
   return 0;

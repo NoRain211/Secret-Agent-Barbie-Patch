@@ -502,6 +502,10 @@ static void pump_locked(void) {
 }
 
 static void buffer_destroy_locked(struct ds_buf* b) {
+  if (b->is_primary && b->owner != 0 && b->owner <= DS_MAX_OBJECTS && g_objects[b->owner - 1].used) {
+    struct ds_object* o = &g_objects[b->owner - 1];
+    if (o->primary == slot_of_buffer(b)) o->primary = 0;
+  }
   b->playing = 0;
   b->looping = 0;
   b->pos = 0.0;
@@ -565,6 +569,16 @@ static void dsound_release(void) {
     ds_lock();
     refs = --o->refs;
     if (refs <= 0) {
+      uint32_t slot = slot_of_object(o);
+      /* Releasing the device invalidates its buffers on real hardware: stop
+       * them so nothing keeps mixing after the game shut the device down. */
+      for (uint32_t i = 0; i < DS_MAX_BUFFERS; ++i) {
+        if (g_buffers[i].used && g_buffers[i].owner == slot) {
+          g_buffers[i].playing = 0;
+          g_buffers[i].looping = 0;
+          g_buffers[i].pos = 0.0;
+        }
+      }
       o->used = 0;
       refs = 0;
     }
@@ -1096,10 +1110,15 @@ static void buffer_play(void) {
 
   ds_lock();
   if (b->is_primary) {
+    /* The primary is always "playing" in DirectSound; its contents are only
+     * audible in DSSCL_WRITEPRIMARY, where the game writes the mix itself.
+     * Gaming titles of this era call Play(0, 0, DSBPLAY_LOOPING) on the
+     * primary during initialisation and check the result, so report success
+     * instead of DSERR_PRIOLEVELNEEDED and leave the primary unplayed. */
     struct ds_object* o = (b->owner && b->owner <= DS_MAX_OBJECTS && g_objects[b->owner - 1].used) ? &g_objects[b->owner - 1] : NULL;
     if (!o || o->level != DSSCL_WRITEPRIMARY) {
       ds_unlock();
-      g_eax = (uint32_t)DSERR_PRIOLEVELNEEDED;
+      g_eax = (uint32_t)DS_OK;
       return;
     }
   }
