@@ -151,7 +151,7 @@ static uint8_t extract_channel(uint32_t pixel, uint32_t mask) {
 
 /* Reads a DIB (BITMAPINFOHEADER + optional palette + pixels) from guest
  * memory and converts it into a 24-bpp bottom-up GDI bitmap. */
-static uint32_t bitmap_from_dib(uint32_t dib_va, uint32_t dib_size) {
+static uint32_t bitmap_from_dib(uint32_t dib_va, uint32_t dib_size, bool dib_section) {
   if (!dib_va || dib_size < sizeof(BITMAPINFOHEADER)) return 0;
   BITMAPINFOHEADER bi;
   memcpy(&bi, SAB_G2H(dib_va), sizeof(bi));
@@ -254,12 +254,12 @@ static uint32_t bitmap_from_dib(uint32_t dib_va, uint32_t dib_size) {
   bm->bits_va = bits_va;
   bm->bits_size = out_size;
   bm->owns_bits = true;
-  bm->is_dib_section = false;
+  bm->is_dib_section = dib_section;
   return bm->handle;
 }
 
 /* ── BMP file and PE resource loading ──────────────────────────────────── */
-static uint32_t bitmap_from_bmp_file(const char* path) {
+static uint32_t bitmap_from_bmp_file(const char* path, bool dib_section) {
   FILE* f = fopen(path, "rb");
   if (!f) {
     sab_log("gdi: LoadImageA could not open '%s'", path);
@@ -298,7 +298,7 @@ static uint32_t bitmap_from_bmp_file(const char* path) {
     sab_guest_free(dib_va);
     return 0;
   }
-  uint32_t handle = bitmap_from_dib(dib_va, dib_size);
+  uint32_t handle = bitmap_from_dib(dib_va, dib_size, dib_section);
   sab_guest_free(dib_va);
   return handle;
 }
@@ -389,7 +389,7 @@ static uint32_t find_image_bitmap(uint32_t dir_rva, uint32_t dir_offset,
   return 0;
 }
 
-static uint32_t bitmap_from_image_resource(uint32_t name_va) {
+static uint32_t bitmap_from_image_resource(uint32_t name_va, bool dib_section) {
   uint32_t dir_rva, dir_size;
   if (!image_resource_dir(&dir_rva, &dir_size)) return 0;
   const char* name = NULL;
@@ -414,7 +414,7 @@ static uint32_t bitmap_from_image_resource(uint32_t name_va) {
   uint32_t size = 0;
   uint32_t dib_va = find_image_bitmap(dir_rva, 0, name, id, 0, &size);
   if (!dib_va) return 0;
-  return bitmap_from_dib(dib_va, size);
+  return bitmap_from_dib(dib_va, size, dib_section);
 }
 
 /* ── GDI32 exports ─────────────────────────────────────────────────────── */
@@ -509,7 +509,7 @@ static void api_get_object(void) {
   if (bm) {
     BITMAP bmp;
     fill_bitmap_struct(bm, &bmp);
-    if (cb >= (int)sizeof(DIBSECTION)) {
+    if (cb >= (int)sizeof(DIBSECTION) && bm->is_dib_section) {
       DIBSECTION ds;
       memset(&ds, 0, sizeof(ds));
       ds.dsBm = bmp;
@@ -778,9 +778,11 @@ static void api_load_image(void) {
         g_eax = 0;
         return;
       }
-      g_eax = bitmap_from_bmp_file((const char*)SAB_G2H(name_va));
+      g_eax = bitmap_from_bmp_file((const char*)SAB_G2H(name_va),
+                                   (flags & LR_CREATEDIBSECTION) != 0);
     } else {
-      g_eax = bitmap_from_image_resource(name_va);
+      g_eax = bitmap_from_image_resource(name_va,
+                                         (flags & LR_CREATEDIBSECTION) != 0);
     }
     return;
   }
