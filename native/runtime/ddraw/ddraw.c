@@ -366,6 +366,7 @@ static void dd_SetCooperativeLevel(void) {
   dd->coop_flags = ARG(2);
   g_coop_hwnd = ARG(1);
   g_coop_flags = ARG(2);
+  sab_log("ddraw: SetCooperativeLevel hwnd=0x%08x flags=0x%x", ARG(1), ARG(2));
   g_eax = SAB_DD_OK;
 }
 
@@ -383,6 +384,8 @@ static void dd_SetDisplayMode(void) {
   g_mode_w = width;
   g_mode_h = height;
   g_mode_bpp = bpp;
+  sab_log("ddraw: SetDisplayMode %ux%ux%u (logical, window is scaled)", width, height,
+          bpp);
   g_eax = SAB_DD_OK;
 }
 
@@ -532,6 +535,7 @@ static void export_DirectDrawCreateEx(void) {
     g_eax = SAB_DDERR_INVALIDPARAMS;
     return;
   }
+  sab_log("ddraw: DirectDrawCreateEx");
   uint32_t obj = 0;
   uint32_t hr = create_ddraw(&obj);
   if (hr != SAB_DD_OK) {
