@@ -190,6 +190,13 @@ static _Noreturn void resume_at(uint32_t registration, uint32_t eip, uint32_t es
   }
   /* C frames inner to the resumed function are gone. */
   g_host_top = hf;
+  if (registration != 0 && frame_plausible(registration)) {
+    /* The continuation is single-use; a later normal unwind must not mistake
+     * these stale fields for a new transfer. */
+    sab_wr32(registration + REG_CONTINUATION, 0);
+    sab_wr32(registration + REG_SAVED_ESP, 0);
+    sab_wr32(registration + REG_SAVED_EBP, 0);
+  }
   g_resume_eip = eip;
   g_resume_esp = esp;
   g_resume_ebp = ebp;
@@ -243,6 +250,7 @@ static uint32_t call_handler(uint32_t handler, uint32_t record_va, uint32_t fram
 
 void sab_seh_raise(uint32_t record_va) {
   if (g_mem == NULL) sab_fatal("seh: guest memory is not initialized");
+  if (g_fs_base == 0) sab_fatal("seh: FS base is not initialized");
   if (record_va == 0) sab_fatal("seh: raise with a null EXCEPTION_RECORD");
   if (++g_seh_depth > 16) sab_fatal("seh: exception nesting is too deep");
 
@@ -304,6 +312,7 @@ void sab_seh_raise(uint32_t record_va) {
 
 void sab_seh_unwind(uint32_t target_frame_va, uint32_t record_va) {
   if (g_mem == NULL) sab_fatal("seh: guest memory is not initialized");
+  if (g_fs_base == 0) sab_fatal("seh: FS base is not initialized");
   if (++g_seh_depth > 16) sab_fatal("seh: unwind nesting is too deep");
 
   g_pending = false;
