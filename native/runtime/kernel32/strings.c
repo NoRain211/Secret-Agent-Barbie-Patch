@@ -732,11 +732,13 @@ void k32_GetStringTypeA(void) {
   g_eax = 1;
 }
 
+/* GetStringTypeW(dwInfoType, lpSrcStr, cchSrc, lpCharType): unlike the A
+ * version it has no locale parameter. */
 void k32_GetStringTypeW(void) {
-  uint32_t info_type = ARG(1);
-  uint32_t src = ARG(2);
-  uint32_t count = ARG(3);
-  uint32_t out = ARG(4);
+  uint32_t info_type = ARG(0);
+  uint32_t src = ARG(1);
+  uint32_t count = ARG(2);
+  uint32_t out = ARG(3);
   if (src == 0 || out == 0) {
     k32_set_last_error(ERROR_INVALID_PARAMETER);
     g_eax = 0;

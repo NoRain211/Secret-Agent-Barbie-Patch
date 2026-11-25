@@ -849,7 +849,7 @@ static const struct sab_export k32_exports[] = {
     {"KERNEL32.DLL", "InterlockedIncrement", 0, k32_InterlockedIncrement, 4},
     {"KERNEL32.DLL", "IsBadCodePtr", 0, k32_IsBadCodePtr, 4},
     {"KERNEL32.DLL", "GetStringTypeA", 0, k32_GetStringTypeA, 20},
-    {"KERNEL32.DLL", "GetStringTypeW", 0, k32_GetStringTypeW, 20},
+    {"KERNEL32.DLL", "GetStringTypeW", 0, k32_GetStringTypeW, 16},
     {"KERNEL32.DLL", "LCMapStringA", 0, k32_LCMapStringA, 24},
     {"KERNEL32.DLL", "LCMapStringW", 0, k32_LCMapStringW, 24},
     {"KERNEL32.DLL", "SetStdHandle", 0, k32_SetStdHandle, 8},

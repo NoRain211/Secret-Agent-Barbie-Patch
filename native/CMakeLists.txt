@@ -32,6 +32,14 @@ set(SAB_GEN_DIR "" CACHE PATH "Generated recompiled game sources")
 enable_testing()
 add_subdirectory(runtime/testsupport)
 
+# Every import's stdcall stack size must match Windows (tools/check_arg_bytes.py).
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME import_arg_bytes
+           COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_arg_bytes.py)
+  set_tests_properties(import_arg_bytes PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
 # Each module builds a static library named sab_<module>; runtime/core links
 # them all into the secret-agent-barbie executable.
 foreach(module kernel32 user32 ddraw d3d dsound video dinput core)

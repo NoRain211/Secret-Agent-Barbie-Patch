@@ -158,7 +158,7 @@ static void test_string_type(void) {
   sab_wr16(wsrc, 'a');
   sab_wr16(wsrc + 2, '7');
   sab_wr16(wsrc + 4, 0);
-  SAB_CHECK(sab_test_call(k32("GetStringTypeW"), 5, 0u, CT_CTYPE1, wsrc, 2u, types) == 1);
+  SAB_CHECK(sab_test_call(k32("GetStringTypeW"), 4, CT_CTYPE1, wsrc, 2u, types) == 1);
   SAB_CHECK((sab_rd16(types) & (C1_ALPHA | C1_LOWER)) == (C1_ALPHA | C1_LOWER));
   SAB_CHECK((sab_rd16(types + 2) & C1_DIGIT) == C1_DIGIT);
 }
