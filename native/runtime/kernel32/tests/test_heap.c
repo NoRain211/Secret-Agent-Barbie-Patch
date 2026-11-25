@@ -131,8 +131,35 @@ static void test_virtual_memory(void) {
   SAB_CHECK(sab_test_call(k32("VirtualFree"), 3, both, 0u, MEM_RELEASE) == 1);
 }
 
+/* Free blocks that are neighbours in the heap's list but not in memory (the
+ * end of one chunk and the start of the next) must not merge: memory owned by
+ * someone else lies between them. In the game, merged blocks overlapped a
+ * DirectSound buffer object that was then zeroed by game code. */
+static void test_heap_chunks_do_not_merge_across_foreign_memory(void) {
+  uint32_t heap = sab_test_call(k32("HeapCreate"), 3, 0u, 0x1000u, 0u);
+  SAB_CHECK(heap != 0);
+  uint32_t a = sab_test_call(k32("HeapAlloc"), 3, heap, 0u, 0x8000u);
+  SAB_CHECK(a != 0);
+  uint32_t foreign = sab_guest_alloc(64, 16);
+  memset(SAB_G2H(foreign), 0x5A, 64);
+  uint32_t b = sab_test_call(k32("HeapAlloc"), 3, heap, 0u, 0x30000u); /* new chunk */
+  SAB_CHECK(b > foreign);
+  SAB_CHECK(sab_test_call(k32("HeapFree"), 3, heap, 0u, b) != 0);
+  /* Larger than the free tail of the first chunk. */
+  uint32_t size = 0x11000u;
+  uint32_t c = sab_test_call(k32("HeapAlloc"), 3, heap, 8u /* ZERO_MEMORY */, size);
+  SAB_CHECK(c != 0);
+  SAB_CHECK(c + size <= foreign || c >= foreign + 64);
+  for (int i = 0; i < 64; ++i) SAB_CHECK(sab_rd8(foreign + (uint32_t)i) == 0x5A);
+  /* In-place growth must not swallow memory past the chunk either. */
+  uint32_t d = sab_test_call(k32("HeapReAlloc"), 4, heap, 0x10u /* IN_PLACE_ONLY */, a, 0x20000u);
+  SAB_CHECK(d == 0 || d + 0x20000u <= foreign);
+  for (int i = 0; i < 64; ++i) SAB_CHECK(sab_rd8(foreign + (uint32_t)i) == 0x5A);
+}
+
 int main(void) {
   test_init();
+  test_heap_chunks_do_not_merge_across_foreign_memory();
   test_heap_basic();
   test_heap_many();
   test_heap_realloc_move();

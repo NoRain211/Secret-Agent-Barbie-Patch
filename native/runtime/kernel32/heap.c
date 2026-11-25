@@ -79,6 +79,14 @@ static uint32_t align_up(uint32_t v, uint32_t a) {
   return (v + a - 1u) & ~(a - 1u);
 }
 
+/* Blocks are listed in allocation order across all chunks, so list
+ * neighbours are not necessarily memory neighbours: the last block of one
+ * chunk is followed by the first block of the next, with other guest memory
+ * in between. Only physically contiguous blocks may merge. */
+static bool blocks_adjacent(uint32_t va, const struct heap_block* b, uint32_t next_va) {
+  return (uint64_t)va + BLOCK_HEADER + b->size == next_va;
+}
+
 static void heap_coalesce(struct heap* h) {
   uint32_t cur = h->first;
   uint32_t prev = 0;
@@ -92,7 +100,8 @@ static void heap_coalesce(struct heap* h) {
     }
     if (prev != 0) {
       struct heap_block* p = block_at(prev);
-      if ((p->flags & BLOCK_FLAG_FREE) && (b->flags & BLOCK_FLAG_FREE)) {
+      if ((p->flags & BLOCK_FLAG_FREE) && (b->flags & BLOCK_FLAG_FREE) &&
+          blocks_adjacent(prev, p, cur)) {
         p->size += BLOCK_HEADER + b->size;
         p->next = b->next;
         if (h->last == cur) h->last = prev;
@@ -256,6 +265,7 @@ void k32_HeapReAlloc(void) {
   if (next_va != 0) {
     struct heap_block* next = block_at(next_va);
     if (next->magic == HEAP_MAGIC && (next->flags & BLOCK_FLAG_FREE) &&
+        blocks_adjacent(ptr - BLOCK_HEADER, b, next_va) &&
         (uint64_t)b->size + BLOCK_HEADER + next->size >= need) {
       b->size += BLOCK_HEADER + next->size;
       b->next = next->next;
