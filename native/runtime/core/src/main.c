@@ -77,7 +77,7 @@ int main(int argc, char** argv) {
     fprintf(stderr,
             "secret-agent-barbie: no recompiled game code was linked in.\n"
             "Re-run the installer/recompiler and configure with "
-            "-DSAB_GEN_DIR=<generated sources>; see native/recomp/README.\n");
+            "-DSAB_GEN_DIR=<generated sources>; see native/DESIGN.md.\n");
     return 2;
   }
 
