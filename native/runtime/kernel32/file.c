@@ -20,6 +20,11 @@
 #define VIEW_LIMIT 0x50000000u
 #define VIEW_ALIGN 0x10000u
 
+/* Provided by runtime/core (absent under sab_fake_core, whose guest memory is
+ * all accessible): view pages must be committed before they are touched. */
+extern bool sab_guest_commit(uint32_t va, uint32_t size) __attribute__((weak));
+extern bool sab_guest_release(uint32_t va) __attribute__((weak));
+
 struct mapping {
   bool used;
   int fd; /* -1 for a page-file mapping */
@@ -64,6 +69,7 @@ static uint32_t view_alloc(uint32_t size) {
   for (size_t i = 0; i < g_view_free_count; ++i) {
     if (g_view_free[i].size < rounded) continue;
     uint32_t base = g_view_free[i].base;
+    if (sab_guest_commit != NULL && !sab_guest_commit(base, rounded)) return 0;
     g_view_free[i].base += rounded;
     g_view_free[i].size -= rounded;
     if (g_view_free[i].size == 0) {
@@ -78,6 +84,7 @@ static uint32_t view_alloc(uint32_t size) {
 
 static void view_free(uint32_t base, uint32_t size) {
   uint32_t rounded = (size + VIEW_ALIGN - 1u) & ~(VIEW_ALIGN - 1u);
+  if (sab_guest_release != NULL) (void)sab_guest_release(base);
   if (g_view_free_count >= sizeof(g_view_free) / sizeof(g_view_free[0])) return;
   size_t i = g_view_free_count++;
   g_view_free[i].base = base;

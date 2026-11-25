@@ -462,3 +462,44 @@ bool sab_core_pages_free(uint32_t va, uint32_t size) {
   pthread_mutex_unlock(&g_mem_lock);
   return ok;
 }
+
+/* ── kernel32 page interface ───────────────────────────────────────────────
+ * runtime/kernel32 reaches these through weak references (see its
+ * CONTRACT_REQUESTS.md) so its unit tests still run on the fake core. They
+ * map kernel32's reserve/commit model onto the page tracker above. */
+uint32_t sab_guest_reserve(uint32_t size, uint32_t hint) {
+  return sab_core_pages_reserve(hint, size);
+}
+
+bool sab_guest_commit(uint32_t va, uint32_t size) {
+  return sab_core_pages_commit(va, size, SAB_PAGE_READWRITE);
+}
+
+bool sab_guest_decommit(uint32_t va, uint32_t size) {
+  if (size != 0) return sab_core_pages_decommit(va, size);
+  /* size 0: from va to the end of its reservation (VirtualFree semantics). */
+  uint32_t start = align_down(va, PAGE_SIZE);
+  pthread_mutex_lock(&g_mem_lock);
+  uint32_t group = 0, end = 0;
+  bool found = false;
+  for (size_t i = 0; i < g_range_count; ++i) {
+    if (start >= g_ranges[i].va && start < g_ranges[i].va + g_ranges[i].size) {
+      group = g_ranges[i].group;
+      found = true;
+      break;
+    }
+  }
+  for (size_t i = 0; found && i < g_range_count; ++i) {
+    if (g_ranges[i].group == group && g_ranges[i].va + g_ranges[i].size > end) {
+      end = g_ranges[i].va + g_ranges[i].size;
+    }
+  }
+  pthread_mutex_unlock(&g_mem_lock);
+  return found && end > start && sab_core_pages_decommit(start, end - start);
+}
+
+bool sab_guest_release(uint32_t va) { return sab_core_pages_free(va, 0); }
+
+bool sab_guest_is_committed(uint32_t va, uint32_t size) {
+  return sab_core_mem_accessible(va, size ? size : 1, SAB_PAGE_READONLY);
+}
