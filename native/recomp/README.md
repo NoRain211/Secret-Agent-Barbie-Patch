@@ -214,3 +214,5 @@ Python-only.  Run them with pytest as above.
   instructions in unreachable/data regions.
 * `fnsave`/`frstor` round-trip the control/status words and the 80-bit
   registers in the documented layout; the empty-tag word is not modelled.
+  x87 exception flags are not modelled either: masked operations report a
+  clean status word, which is what the game's normal arithmetic path sees.

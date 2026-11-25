@@ -327,6 +327,43 @@ CHECK(sab_rc_fp_top == 0);
     assert result.ok, result.stderr
 
 
+def test_fpu_precision_control_word(tmp_path):
+    asm = """
+.globl test
+test:
+    fldcw word ptr [0x57A000]
+    fld dword ptr [0x57A004]
+    fld dword ptr [0x57A008]
+    faddp
+    fstp qword ptr [0x57A010]
+    ret
+"""
+    _run(
+        tmp_path,
+        asm,
+        """
+CHECK(MEMD(0x57A010) == 16777216.0); /* PC=single: 2^24 + 1 rounds away */
+""",
+        setup="""
+sab_wr16(0x57A000, 0x007Fu); /* PC=24-bit, round nearest */
+sab_rc_wr_f32(0x57A004, 16777216.0f);
+sab_rc_wr_f32(0x57A008, 1.0f);
+""",
+    )
+    _run(
+        tmp_path,
+        asm,
+        """
+CHECK(MEMD(0x57A010) == 16777217.0); /* PC=double keeps the +1 */
+""",
+        setup="""
+sab_wr16(0x57A000, 0x027Fu);
+sab_rc_wr_f32(0x57A004, 16777216.0f);
+sab_rc_wr_f32(0x57A008, 1.0f);
+""",
+    )
+
+
 def test_fnstcw_and_fldcw(tmp_path):
     _run(
         tmp_path,
