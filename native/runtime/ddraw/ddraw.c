@@ -546,28 +546,38 @@ static void export_DirectDrawCreateEx(void) {
   g_eax = SAB_DD_OK;
 }
 
-static void export_DirectDrawEnumerateA(void) {
-  uint32_t cb = ARG(0), ctx = ARG(1);
+/* Both enumerators report one device: the primary display, which Windows
+ * names "Primary Display Driver"/"display" with a NULL GUID. */
+static void enumerate_primary(uint32_t cb, uint32_t ctx, bool ex) {
   if (cb == 0) {
     g_eax = SAB_DDERR_INVALIDPARAMS;
     return;
   }
-  uint32_t desc = sab_guest_strdup("Secret Agent Barbie native DirectDraw");
-  uint32_t name = sab_guest_strdup("sab-ddraw");
+  uint32_t desc = sab_guest_strdup("Primary Display Driver");
+  uint32_t name = sab_guest_strdup("display");
   if (desc == 0 || name == 0) {
     g_eax = SAB_DDERR_OUTOFMEMORY;
     return;
   }
-  uint32_t args[4] = {0, desc, name, ctx};
-  sab_call_guest(cb, 4, args);
+  /* LPDDENUMCALLBACKEXA adds the HMONITOR, NULL for the primary driver. */
+  uint32_t args[5] = {0, desc, name, ctx, 0};
+  sab_call_guest(cb, ex ? 5 : 4, args);
   sab_guest_free(desc);
   sab_guest_free(name);
   g_eax = SAB_DD_OK;
 }
 
+static void export_DirectDrawEnumerateA(void) { enumerate_primary(ARG(0), ARG(1), false); }
+
+/* DirectDrawEnumerateExA(callback, context, flags): the game looks it up with
+ * GetProcAddress and passes DDENUM_ATTACHEDSECONDARYDEVICES and friends;
+ * there are no secondary devices to report. */
+static void export_DirectDrawEnumerateExA(void) { enumerate_primary(ARG(0), ARG(1), true); }
+
 static const struct sab_export ddraw_exports[] = {
     {"DDRAW.DLL", "DirectDrawCreateEx", 0, export_DirectDrawCreateEx, 4 * 4},
     {"DDRAW.DLL", "DirectDrawEnumerateA", 0, export_DirectDrawEnumerateA, 2 * 4},
+    {"DDRAW.DLL", "DirectDrawEnumerateExA", 0, export_DirectDrawEnumerateExA, 3 * 4},
 };
 
 void sab_register_ddraw(void) {

@@ -9,6 +9,15 @@
 static int g_devices;
 static int g_strings_ok;
 
+static int g_ex_devices;
+static uint32_t g_ex_monitor = 0xFFFFFFFFu;
+
+static void enumerate_ex_cb(void) {
+  g_ex_devices += 1;
+  g_ex_monitor = ARG(4);
+  g_eax = 1;
+}
+
 static void enumerate_cb(void) {
   uint32_t guid = ARG(0), desc = ARG(1), name = ARG(2), ctx = ARG(3);
   (void)ctx;
@@ -59,6 +68,16 @@ int main(void) {
   SAB_CHECK(sab_test_call(enumerate, 2, cb, 0) == SAB_DD_OK);
   SAB_CHECK(g_devices == 1);
   SAB_CHECK(g_strings_ok == 1);
+
+  /* The game finds DirectDrawEnumerateExA through GetProcAddress. */
+  uint32_t enumerate_ex = sab_lookup_export("DDRAW.DLL", "DirectDrawEnumerateExA", 0);
+  SAB_CHECK(enumerate_ex != 0);
+  uint32_t cb_ex = sab_register_host_fn("test_enumerate_ex", enumerate_ex_cb, 5 * 4);
+  uint32_t esp = g_esp;
+  SAB_CHECK(sab_test_call(enumerate_ex, 3, cb_ex, 0, 7) == SAB_DD_OK);
+  SAB_CHECK(g_esp == esp);
+  SAB_CHECK(g_ex_devices == 1);
+  SAB_CHECK(g_ex_monitor == 0);
 
   /* SetDisplayMode only records the logical mode. */
   SAB_CHECK(sab_test_com_call(ddraw, SAB_DD7_SETDISPLAYMODE, 5, 800, 600, 32, 0, 0) ==
