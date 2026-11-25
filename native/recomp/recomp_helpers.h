@@ -62,6 +62,17 @@ static inline uint32_t sab_rc_pop16(void) {
 }
 
 /* x86 push of an 8-bit immediate sign-extends to the operand size. */
+/* Host implementation of MSVC 6 memcpy/memmove (cdecl: dst, src, count;
+ * returns dst). Pops only the return address, like the original `ret`. */
+static inline void sab_rc_host_memmove(void) {
+  uint32_t dst = sab_rd32(g_esp + 4u);
+  uint32_t src = sab_rd32(g_esp + 8u);
+  uint32_t count = sab_rd32(g_esp + 12u);
+  if (count != 0) memmove(SAB_G2H(dst), SAB_G2H(src), count);
+  g_eax = dst;
+  g_esp += 4u;
+}
+
 #define SAB_RC_PUSH_IMM(v) sab_push((uint32_t)(int32_t)(int8_t)(uint8_t)(v))
 
 /* ── Sub-register access ───────────────────────────────────────────────── */

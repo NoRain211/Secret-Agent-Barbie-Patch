@@ -117,6 +117,18 @@ def decode_cfg(code: bytes, va: int, end: int | None = None) -> FunctionCFG:
     return cfg
 
 
+class CodeImage:
+    """Minimal stand-in for PEImage.read over assembled test code."""
+
+    def __init__(self, code: bytes, va: int):
+        self.code = code
+        self.va = va
+
+    def read(self, va: int, size: int) -> bytes:
+        offset = va - self.va
+        return self.code[offset : offset + size] if offset >= 0 else b""
+
+
 def lift_code(
     code: bytes,
     va: int,
@@ -124,13 +136,14 @@ def lift_code(
     emitted: set[int] | None = None,
     seh_prologs: set[int] | None = None,
     seh_epilog: int | None = None,
+    image: CodeImage | None = None,
 ) -> str:
     cfg = decode_cfg(code, va)
     functions = {va: cfg}
     if emitted:
         functions.update({addr: FunctionCFG(start=addr) for addr in emitted})
     lifter = Lifter(
-        None, functions, seh_prologs=seh_prologs, seh_epilog=seh_epilog
+        image, functions, seh_prologs=seh_prologs, seh_epilog=seh_epilog
     )
     return lifter.lift(cfg).text
 
@@ -375,7 +388,8 @@ def run_layout(
     for index, start in enumerate(starts):
         begin = start - va
         end = starts[index + 1] - va if index + 1 < len(starts) else len(code)
-        bodies.append(lift_code(code[begin:end], start, emitted=set(starts)))
+        bodies.append(lift_code(code[begin:end], start, emitted=set(starts),
+                                image=CodeImage(code, va)))
     if not calls:
         calls = "sub_%08X();\n" % va
     source = build_harness(

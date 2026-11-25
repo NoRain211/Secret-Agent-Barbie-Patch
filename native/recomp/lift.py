@@ -102,6 +102,18 @@ class _Ctx:
     warnings: list[str] = field(default_factory=list)
 
 
+# Well-known MSVC 6 runtime routines replaced by host implementations instead
+# of being translated. VC6 memcpy/memmove (memcpy.asm) copy their tail bytes
+# through jump tables embedded in the code, which static discovery cannot
+# fully recover; both are overlap-safe, so one host memmove serves both.
+# Matched by the exact entry bytes; the helper lives in recomp_helpers.h.
+HOST_REPLACEMENTS: dict[bytes, str] = {
+    # push ebp; mov ebp,esp; push edi; push esi; mov esi,[ebp+0C];
+    # mov ecx,[ebp+10]; mov edi,[ebp+08]
+    bytes.fromhex("558bec57568b750c8b4d108b7d08"): "sab_rc_host_memmove",
+}
+
+
 class Lifter:
     def __init__(
         self,
@@ -122,9 +134,22 @@ class Lifter:
         self.unsupported_instructions: dict[str, int] = {}
 
     # ── public ──────────────────────────────────────────────────────────
+    def host_replacement(self, start: int) -> Optional[str]:
+        if self.image is None:  # snippet tests lift raw code without a PE
+            return None
+        for signature, helper in HOST_REPLACEMENTS.items():
+            if self.image.read(start, len(signature)) == signature:
+                return helper
+        return None
+
     def lift(self, cfg: FunctionCFG) -> LiftResult:
         ctx = _Ctx(cfg)
         start = cfg.start
+        helper = self.host_replacement(start)
+        if helper is not None:
+            text = (f"/* 0x{start:08X}: MSVC runtime routine, host implementation */\n"
+                    f"void sub_{start:08X}(void)\n{{\n    {helper}();\n}}\n")
+            return LiftResult(text=text, unsupported=[], warnings=[], instructions=0)
         ctx.lines.append(f"/* 0x{start:08X}..0x{cfg.end:08X} "
                          f"({cfg.size} bytes, {len(cfg.instructions)} insns) */")
         ctx.lines.append(f"void sub_{start:08X}(void)")
@@ -141,6 +166,18 @@ class Lifter:
                 label_targets.add(insn.jump_target)
 
         addresses = sorted(cfg.instructions)
+        # An instruction that can continue (anything but ret/jmp/...) must
+        # reach its end address even when the next lifted instruction is
+        # elsewhere: a not-taken jcc, or code running into a block placed
+        # later in the function or into the start of another function.
+        next_address = {a: (addresses[i + 1] if i + 1 < len(addresses) else None)
+                        for i, a in enumerate(addresses)}
+        for address in addresses:
+            insn = cfg.instructions[address]
+            if (self._continues(insn) and insn.end_address != next_address[address]
+                    and insn.end_address in cfg.instructions):
+                label_targets.add(insn.end_address)
+
         for address in addresses:
             insn = cfg.instructions[address]
             if address in label_targets:
@@ -154,13 +191,9 @@ class Lifter:
                 body = [f'sab_unimplemented("lifter exception: {message}");']
             if body:
                 ctx.lines.extend("    " + line for line in body)
-
-        last = cfg.instructions[addresses[-1]] if addresses else None
-        if last is not None and not self._is_terminator(last):
-            ctx.lines.append(
-                f'    sab_unimplemented("fell off end of 0x{start:08X}");'
-            )
-            ctx.lines.append("    return;")
+            if self._continues(insn) and insn.end_address != next_address[address]:
+                ctx.lines.extend("    " + line
+                                 for line in self._fall_through(insn.end_address, start, ctx))
         ctx.lines.append("}")
 
         text = "\n".join(ctx.lines) + "\n"
@@ -501,6 +534,23 @@ class Lifter:
             or m.startswith("j")
             or m in ("loop", "loope", "loopne", "loopz", "loopnz")
         )
+
+    @staticmethod
+    def _continues(insn: Instruction) -> bool:
+        """True if execution can proceed to insn.end_address (not ret/jmp/...)."""
+        m = insn.mnemonic
+        return not (
+            m in ("ret", "retn", "retf", "lret", "jmp", "ljmp", "lcall", "int3", "int1",
+                  "hlt", "ud2", "ud0", "iret", "iretd", "iretf", "int")
+        )
+
+    def _fall_through(self, target: int, start: int, ctx: _Ctx) -> list[str]:
+        if target in ctx.cfg.instructions:
+            return [f"goto {self._label(target)};"]
+        if target in self.emitted and target != start:
+            return self._call_generated(target, tail=True)
+        return [f'sab_unimplemented("fell off 0x{start:08X} into 0x{target:08X}");',
+                "return;"]
 
     def _unsupported(self, insn: Instruction, ctx: _Ctx, terminator: bool = False) -> list[str]:
         message = f"{insn.mnemonic} {insn.op_str} at 0x{insn.address:08X}"

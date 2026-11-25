@@ -653,3 +653,96 @@ CHECK(esp == 0x017FFFF4u);
 """,
     )
     assert result.ok, result.stderr
+
+
+def test_conditional_branch_falls_into_next_function(tmp_path):
+    # The not-taken path of the last jz runs into `tailfn`, a separate
+    # generated function; it must run (MSVC printf's loop/epilogue shape).
+    result = run_layout(
+        """
+.globl entry
+entry:
+    mov eax, 1
+    jmp check
+done0:
+    ret
+check:
+    test eax, eax
+    jz done0
+.org 0x10
+.globl tailfn
+tailfn:
+    add eax, 41
+    ret
+""",
+        tmp_path,
+        offsets=[0, 0x10],
+        checks="""
+CHECK(eax == 42);
+CHECK(esp == 0x017FFFF4u);
+""",
+    )
+    assert result.ok, result.stderr
+    assert "unimplemented=0" in result.stderr
+
+
+def test_straight_line_code_falls_into_next_function(tmp_path):
+    result = run_layout(
+        """
+.globl entry
+entry:
+    mov eax, 2
+.org 0x10, 0x90
+.globl tailfn
+tailfn:
+    add eax, 41
+    ret
+""",
+        tmp_path,
+        offsets=[0, 0x10],
+        checks="""
+CHECK(eax == 43);
+CHECK(esp == 0x017FFFF4u);
+""",
+    )
+    assert result.ok, result.stderr
+    assert "unimplemented=0" in result.stderr
+
+
+def test_msvc_memmove_is_replaced_by_host_implementation(tmp_path):
+    # A function starting with VC6 memcpy/memmove's exact entry bytes is not
+    # translated; it runs the host memmove (cdecl dst, src, count -> dst).
+    result = run_layout(
+        """
+.globl entry
+entry:
+    sub esp, 16
+    mov dword ptr [esp+8], 0x11223344
+    lea eax, [esp+8]
+    lea edx, [esp+12]
+    push 4
+    push eax
+    push edx
+    call memmv
+    add esp, 12
+    lea edx, [esp+12]
+    sub eax, edx
+    mov ecx, [esp+12]
+    add esp, 16
+    ret
+.org 0x40, 0x90
+.globl memmv
+memmv:
+    .byte 0x55, 0x8b, 0xec, 0x57, 0x56, 0x8b, 0x75, 0x0c, 0x8b, 0x4d, 0x10, 0x8b, 0x7d, 0x08
+    int3
+""",
+        tmp_path,
+        offsets=[0, 0x40],
+        checks="""
+CHECK(ecx == 0x11223344u);
+CHECK(eax == 0);
+CHECK(esp == 0x017FFFF4u);
+""",
+    )
+    assert result.ok, result.stderr
+    assert "unimplemented=0" in result.stderr
