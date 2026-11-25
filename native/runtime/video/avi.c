@@ -300,6 +300,7 @@ static void scan_idx1(avi_file* avi, const uint8_t* base, size_t idx_off,
       }
     }
     if (!found) continue;
+    if ((size_t)data + size > avi->size) continue;
     if (avi->video_stream >= 0 &&
         is_video_chunk(id, avi->video_stream_index)) {
       append_chunk(&avi->frames, &avi->frame_count, frame_cap,

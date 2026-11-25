@@ -209,12 +209,17 @@ static void decode_strip_chunks(cinepak_decoder* dec, cp_strip* s,
     if (chunk_size < 4) break;
     size_t body_size = chunk_size - 4;
     const uint8_t* body = data + 4;
-    if (body + body_size > end) body_size = (size_t)(end - body);
+    bool truncated = false;
+    if (body_size > (size_t)(end - body)) {
+      body_size = (size_t)(end - body);
+      truncated = true;
+    }
     if (id >= 0x20 && id <= 0x27) {
       decode_codebook(s, id, body, body_size);
     } else if (id >= 0x30 && id <= 0x37) {
       decode_vectors(dec, s, id, body, body_size);
     }
+    if (truncated) break;
     data += chunk_size;
   }
 }

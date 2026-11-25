@@ -101,7 +101,7 @@ static bool resolve_case_insensitive(const char* base, const char* rel,
     if (snprintf(next, sizeof(next), "%s/%s", cur, comp) >= (int)sizeof(next))
       return false;
     if (file_readable(next)) {
-      memcpy(cur, next, sizeof(cur));
+      snprintf(cur, sizeof(cur), "%s", next);
     } else {
       DIR* dir = opendir(cur);
       if (!dir) return false;
@@ -120,7 +120,7 @@ static bool resolve_case_insensitive(const char* base, const char* rel,
       if (snprintf(next, sizeof(next), "%s/%s", cur, match) >=
           (int)sizeof(next))
         return false;
-      memcpy(cur, next, sizeof(cur));
+      snprintf(cur, sizeof(cur), "%s", next);
     }
     p = slash ? slash + 1 : p + n;
   }
