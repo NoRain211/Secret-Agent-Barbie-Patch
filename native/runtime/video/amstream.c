@@ -1020,7 +1020,7 @@ static void am_Render(void) {
 }
 
 static const struct sab_com_method amstream_methods[] = {
-    {"IAMMultiMediaStream::QueryInterface", am_QueryInterface, 4 * 4},
+    {"IAMMultiMediaStream::QueryInterface", am_QueryInterface, 3 * 4},
     {"IAMMultiMediaStream::AddRef", am_AddRef, 4},
     {"IAMMultiMediaStream::Release", am_Release, 4},
     {"IMultiMediaStream::GetInformation", am_GetInformation, 3 * 4},
@@ -1325,7 +1325,7 @@ static void vstream_GetTimePerFrame(void) {
 }
 
 static const struct sab_com_method am_video_methods[] = {
-    {"IDirectDrawMediaStream::QueryInterface", vstream_QueryInterface, 4 * 4},
+    {"IDirectDrawMediaStream::QueryInterface", vstream_QueryInterface, 3 * 4},
     {"IDirectDrawMediaStream::AddRef", vstream_AddRef, 4},
     {"IDirectDrawMediaStream::Release", vstream_Release, 4},
     {"IMediaStream::GetMultiMediaStream", vstream_GetMultiMediaStream, 2 * 4},
@@ -1411,7 +1411,7 @@ static void astream_AllocateSample(void) {
 static void astream_SendEndOfStream(void) { g_eax = S_OK; }
 
 static const struct sab_com_method am_audio_methods[] = {
-    {"IAudioMediaStream::QueryInterface", astream_QueryInterface, 4 * 4},
+    {"IAudioMediaStream::QueryInterface", astream_QueryInterface, 3 * 4},
     {"IAudioMediaStream::AddRef", astream_AddRef, 4},
     {"IAudioMediaStream::Release", astream_Release, 4},
     {"IMediaStream::GetMultiMediaStream", astream_GetMultiMediaStream, 2 * 4},
@@ -1644,7 +1644,7 @@ static void sample_SetRect(void) {
 }
 
 static const struct sab_com_method am_sample_methods[] = {
-    {"IDirectDrawStreamSample::QueryInterface", sample_QueryInterface, 4 * 4},
+    {"IDirectDrawStreamSample::QueryInterface", sample_QueryInterface, 3 * 4},
     {"IDirectDrawStreamSample::AddRef", sample_AddRef, 4},
     {"IDirectDrawStreamSample::Release", sample_Release, 4},
     {"IStreamSample::GetMediaStream", sample_GetMediaStream, 2 * 4},

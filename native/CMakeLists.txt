@@ -38,6 +38,10 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME import_arg_bytes
            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_arg_bytes.py)
   set_tests_properties(import_arg_bytes PROPERTIES SKIP_RETURN_CODE 77)
+  # ...and every COM method's size must match its SDK signature.
+  add_test(NAME com_arg_bytes
+           COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_com_arg_bytes.py)
+  set_tests_properties(com_arg_bytes PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 # Each module builds a static library named sab_<module>; runtime/core links
