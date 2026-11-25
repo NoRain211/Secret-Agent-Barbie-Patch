@@ -178,6 +178,17 @@ runs until the first handled exception; `sab_seh_raise`/`sab_seh_unwind`
 dispatch handlers correctly, but an executed `__except`/`catch` block cannot
 resume the interrupted C frame.
 
+One protocol detail needs integration-time verification: `guest.h` and the
+fake core specify that `sab_seh_unwind` leaves `fs:[0]` equal to the target
+frame, and that is what the implementation does.  MSVC 6's `_local_unwind2`
+(0x4f75b1 in the game) saves the incoming `fs:[0]`, calls `RtlUnwind`, then
+splices that saved frame back in.  If real execution shows a broken exception
+chain after a handled exception, the likely fix is for `RtlUnwind` to leave
+`fs:[0]` at `target_frame->prev` (the target frame is unwound and is
+re-installed by that epilog); this is a one-line change in
+`sab_seh_unwind`/the kernel32 RtlUnwind bridge and should be verified with the
+recompiled handler.
+
 ## 4. Generated function table (`func_table.c`)
 
 `runtime/core` binary-searches `sab_recomp_funcs`, so the table must be:
