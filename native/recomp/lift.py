@@ -1492,7 +1492,7 @@ class Lifter:
                 return ["sab_rc_fp_top = (sab_rc_fp_top - 1) & 7;"]
             return []
         if m.startswith("fcmov"):
-            cond = self._cond(m)
+            cond = self._cond(m[1:])
             if cond is None or not ops:
                 return []
             index = self._st_index(ops[-1].reg or "st(0)")

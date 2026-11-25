@@ -97,6 +97,31 @@ CHECK((edi & 0x1u) == 1u);        /* INC leaves CF alone */
     )
 
 
+def test_inc_dec_auxiliary_carry(tmp_path):
+    _run(
+        tmp_path,
+        """
+.globl test
+test:
+    mov eax, 0x0F
+    inc eax
+    pushfd
+    pop ebx
+    mov ecx, 0x10
+    dec ecx
+    pushfd
+    pop edx
+    ret
+""",
+        """
+CHECK(eax == 0x10);
+CHECK((ebx & 0x10u) == 0x10u); /* 0x0F + 1 carries out of bit 3 */
+CHECK(ecx == 0x0F);
+CHECK((edx & 0x10u) == 0x10u); /* 0x10 - 1 borrows from bit 4 */
+""",
+    )
+
+
 def test_logical_and_test_flags(tmp_path):
     _run(
         tmp_path,

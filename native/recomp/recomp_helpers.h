@@ -282,7 +282,7 @@ SAB_RC_DEFINE_CMP(32, 0xFFFFFFFFu)
         else                                                                \
             ovf = (x == 0u) ? SAB_OF : 0u;                                  \
         *f = (*f & ~(SAB_RC_ARITH & ~SAB_CF)) | SAB_RC_SZP_OF(r, bits) |   \
-             ovf | ((x ^ (x delta 1u) ^ r) & 0x10u);                        \
+             ovf | ((x ^ 1u ^ r) & 0x10u);                                 \
         return r;                                                           \
     }
 SAB_RC_DEFINE_INCDEC(inc, 8, 0xFFu, +, 1)
@@ -321,7 +321,9 @@ static inline uint32_t sab_rc_shl(uint32_t x, uint32_t n, unsigned bits,
     if (n == 0u) return x;
     uint32_t r = n >= bits ? 0u : ((x << n) & mask);
     uint32_t cf = n < bits ? ((x >> (bits - n)) & 1u) : 0u;
-    uint32_t of = n == 1u ? (((r >> (bits - 1)) & 1u) ^ cf) << 11 : 0u;
+    /* Intel calls OF undefined for counts above one; hardware still
+     * computes MSB(result) ^ CF, and matching it costs one xor. */
+    uint32_t of = ((((r >> (bits - 1)) & 1u) ^ cf) << 11);
     *f = (*f & ~SAB_RC_ARITH) | SAB_RC_SZP_OF(r, bits) |
          (cf ? SAB_CF : 0u) | of;
     return r;
@@ -367,7 +369,7 @@ static inline uint32_t sab_rc_rol(uint32_t x, uint32_t n, unsigned bits,
     if (n == 0u) return x;
     uint32_t r = ((x << n) | (x >> (bits - n))) & mask;
     uint32_t cf = r & 1u;
-    uint32_t of = n == 1u ? ((((r >> (bits - 1)) & 1u) ^ cf) << 11) : 0u;
+    uint32_t of = (((r >> (bits - 1)) & 1u) ^ cf) << 11;
     *f = (*f & ~(SAB_CF | SAB_OF)) | (cf ? SAB_CF : 0u) | of;
     return r;
 }
@@ -382,9 +384,8 @@ static inline uint32_t sab_rc_ror(uint32_t x, uint32_t n, unsigned bits,
     if (n == 0u) return x;
     uint32_t r = ((x >> n) | (x << (bits - n))) & mask;
     uint32_t cf = (r >> (bits - 1)) & 1u;
-    uint32_t of = 0u;
-    if (n == 1u)
-        of = ((((r >> (bits - 1)) & 1u) ^ ((r >> (bits - 2)) & 1u)) << 11);
+    uint32_t of = ((((r >> (bits - 1)) & 1u) ^
+                    ((r >> (bits - 2)) & 1u)) << 11);
     *f = (*f & ~(SAB_CF | SAB_OF)) | (cf ? SAB_CF : 0u) | of;
     return r;
 }
