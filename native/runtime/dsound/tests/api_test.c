@@ -487,6 +487,35 @@ static void test_query_interfaces(void) {
   SAB_CHECK(com(g_music, 0, 2, make_iid(iid_3dlistener), out) == (uint32_t)DS_E_NOINTERFACE);
 }
 
+static void test_cursor_model(void) {
+  /* Mimics a streaming loop: the write cursor must always stay ahead of the
+   * play cursor by the mix-ahead margin, and the play cursor must advance. */
+  const uint32_t total = 176400; /* 2 s at 22050 Hz stereo 16-bit */
+  uint32_t buf = create_buffer(make_desc(DSBCAPS_CTRLVOLUME, total, make_wfx(2, 22050, 16)));
+  uint32_t play = alloc_bytes(4), write = alloc_bytes(4);
+  uint32_t prev_play;
+
+  SAB_CHECK(com(buf, 12, 3, 0, 0, DSBPLAY_LOOPING) == DS_OK);
+  get_position(buf, play, write);
+  prev_play = sab_rd32(play);
+
+  for (int i = 0; i < 20; ++i) {
+    uint32_t p, w, gap, advance;
+    SDL_Delay(10);
+    get_position(buf, play, write);
+    p = sab_rd32(play);
+    w = sab_rd32(write);
+    gap = (w + total - p) % total;
+    SAB_CHECK(gap >= 500 && gap <= 5000); /* about 15 ms of audio */
+    advance = (p + total - prev_play) % total;
+    SAB_CHECK(advance < total / 2); /* moved forward, not backwards */
+    prev_play = p;
+  }
+
+  SAB_CHECK(com(buf, 18, 0) == DS_OK);
+  SAB_CHECK(com(buf, 2, 0) == 0);
+}
+
 static void test_primary_recreate(void) {
   /* Releasing the primary must free the device slot so another primary can be
    * created (the game may reconfigure its output). */
@@ -512,6 +541,7 @@ int main(int argc, char** argv) {
   test_play_through();
   test_duplicate();
   test_query_interfaces();
+  test_cursor_model();
   test_primary_recreate();
 
   printf("dsound api test passed (%s)\n", no_device ? "no device" : "dummy device");
