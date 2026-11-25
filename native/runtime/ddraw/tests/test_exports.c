@@ -52,6 +52,10 @@ int main(void) {
 
   /* A non-NULL GUID is not one we enumerate. */
   uint32_t guid = sab_guest_alloc(16, 4);
+  /* A pointer to GUID_NULL names the primary device, as do 1 and 2. */
+  SAB_CHECK(sab_test_call(create_ex, 4, guid, out, iid7, 0) == SAB_DD_OK);
+  SAB_CHECK(sab_test_call(create_ex, 4, 1u, out, iid7, 0) == SAB_DD_OK);
+  SAB_CHECK(sab_test_call(create_ex, 4, 2u, out, iid7, 0) == SAB_DD_OK);
   memset(SAB_G2H(guid), 0x11, 16);
   SAB_CHECK(sab_test_call(create_ex, 4, guid, out, iid7, 0) ==
             SAB_DDERR_INVALIDDIRECTDRAWGUID);

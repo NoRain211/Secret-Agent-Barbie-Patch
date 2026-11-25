@@ -523,9 +523,15 @@ static void export_DirectDrawCreateEx(void) {
     g_eax = SAB_DDERR_INVALIDPARAMS;
     return;
   }
-  if (guid != 0) {
-    g_eax = SAB_DDERR_INVALIDDIRECTDRAWGUID;
-    return;
+  /* The primary device: NULL, DDCREATE_HARDWAREONLY (1),
+   * DDCREATE_EMULATIONONLY (2), or a pointer to GUID_NULL - the game stores
+   * the NULL GUID it got from enumeration as a zeroed struct and passes that. */
+  if (guid > 2) {
+    static const uint8_t zero[16];
+    if (memcmp(SAB_G2H(guid), zero, sizeof(zero)) != 0) {
+      g_eax = SAB_DDERR_INVALIDDIRECTDRAWGUID;
+      return;
+    }
   }
   if (riid == 0 || !sab_dd_iid_equal(riid, &SAB_IID_IDirectDraw7)) {
     g_eax = SAB_DDERR_INVALIDPARAMS;
