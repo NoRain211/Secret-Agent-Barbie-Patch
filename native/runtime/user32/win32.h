@@ -26,6 +26,9 @@
 #define HFONT_FIRST 0x00030001u
 #define HBITMAP_FIRST 0x00040001u
 #define HICON_FIRST 0x00050001u
+/* Reserved for DirectDraw surface DCs (see sab_surface_from_dc in gfx.h). */
+#define HDC_DDRAW_FIRST 0x00DC0000u
+#define HDC_DDRAW_LAST 0x00DCFFFFu
 
 #define SAB_MAX_WINDOWS 16
 #define SAB_MAX_CLASSES 32
@@ -567,6 +570,7 @@ struct gdi_dc {
   uint32_t bk_color;
   int bk_mode; /* 1 = TRANSPARENT, 2 = OPAQUE */
   bool window_dc;
+  bool ddraw_dc; /* stand-in for an IDirectDrawSurface7::GetDC handle */
 };
 
 struct gdi_bitmap {

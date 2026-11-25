@@ -17,11 +17,70 @@ static struct gdi_bitmap g_bitmaps[SAB_MAX_BITMAPS];
 static struct sab_icon g_icons[SAB_MAX_ICONS];
 static uint32_t g_default_font;
 
+/* ddraw provides the real definition; this keeps user32 linkable alone. */
+__attribute__((weak)) struct sab_surface* sab_surface_from_dc(uint32_t dc) {
+  (void)dc;
+  return NULL;
+}
+
+__attribute__((weak)) void sab_surface_download(struct sab_surface* s) { (void)s; }
+
+static struct gdi_dc* alloc_dc(void);
+
+/* DirectDraw DCs are owned by ddraw, but the game still calls SelectObject,
+ * SetTextColor and SetBkMode on them, so GDI state is kept in a stand-in DC
+ * entry created on first use. The surface is re-resolved on every draw. */
+static struct gdi_dc* ddraw_dc_from_handle(uint32_t hdc) {
+  for (int i = 0; i < SAB_MAX_DCS; ++i) {
+    if (g_dcs[i].used && g_dcs[i].ddraw_dc && g_dcs[i].handle == hdc) return &g_dcs[i];
+  }
+  if (!sab_surface_from_dc(hdc)) return NULL;
+  struct gdi_dc* dc = alloc_dc();
+  if (!dc) return NULL;
+  dc->handle = hdc;
+  dc->ddraw_dc = true;
+  return dc;
+}
+
 /* ── Object lookup / creation ──────────────────────────────────────────── */
 static struct gdi_dc* dc_from_handle(uint32_t hdc) {
+  if (hdc >= HDC_DDRAW_FIRST && hdc <= HDC_DDRAW_LAST) return ddraw_dc_from_handle(hdc);
   if (hdc < HDC_FIRST || hdc >= HDC_FIRST + SAB_MAX_DCS) return NULL;
   struct gdi_dc* dc = &g_dcs[hdc - HDC_FIRST];
-  return (dc->used && dc->handle == hdc) ? dc : NULL;
+  return (dc->used && dc->handle == hdc && !dc->ddraw_dc) ? dc : NULL;
+}
+
+/* Fills the destination buffer of a DirectDraw DC; false if unsupported. */
+static bool ddraw_text_target(uint32_t hdc, struct sab_gdi_text_params* p,
+                              struct sab_surface** out) {
+  struct sab_surface* s = sab_surface_from_dc(hdc);
+  if (!s || !s->pixels) return false;
+  switch (s->format) {
+    case SAB_FMT_RGB565:
+      p->format = SAB_GDI_FMT_16;
+      p->red_mask = 0xF800; p->green_mask = 0x07E0; p->blue_mask = 0x001F;
+      break;
+    case SAB_FMT_XRGB1555:
+    case SAB_FMT_ARGB1555:
+      p->format = SAB_GDI_FMT_16;
+      p->red_mask = 0x7C00; p->green_mask = 0x03E0; p->blue_mask = 0x001F;
+      break;
+    case SAB_FMT_XRGB8888:
+    case SAB_FMT_ARGB8888:
+      p->format = SAB_GDI_FMT_32;
+      break;
+    default:
+      sab_unimplemented("GDI text on a DirectDraw surface of this pixel format");
+      return false;
+  }
+  if (s->sync == SAB_SYNC_GPU_NEWER) sab_surface_download(s);
+  p->pixels = s->pixels;
+  p->pitch = s->pitch;
+  p->width = (int)s->width;
+  p->height = (int)s->height;
+  p->top_down = true;
+  *out = s;
+  return true;
 }
 
 static struct gdi_bitmap* bitmap_from_handle(uint32_t h) {
@@ -732,15 +791,32 @@ static void api_text_out(void) {
     g_eax = 1;
     return;
   }
+  uint32_t font = dc->font ? dc->font : ensure_default_font();
+  struct sab_gdi_text_params p;
+  memset(&p, 0, sizeof(p));
+  if (dc->ddraw_dc) {
+    struct sab_surface* surface = NULL;
+    if (!ddraw_text_target(hdc, &p, &surface)) {
+      g_eax = 1;
+      return;
+    }
+    p.x = x;
+    p.y = y;
+    p.text = (const uint16_t*)SAB_G2H(text_va);
+    p.length = count;
+    p.color = dc->text_color;
+    p.bk_mode = dc->bk_mode;
+    p.bk_color = dc->bk_color;
+    g_eax = sab_gdi_text_out(font, &p) ? 1 : 0;
+    surface->sync = SAB_SYNC_CPU_NEWER;
+    return;
+  }
   struct gdi_bitmap* bm = bitmap_from_handle(dc->bitmap);
   if (!bm) {
     g_eax = 1;
     return;
   }
-  uint32_t font = dc->font ? dc->font : ensure_default_font();
   int height = bm->hdr.biHeight < 0 ? -bm->hdr.biHeight : bm->hdr.biHeight;
-  struct sab_gdi_text_params p;
-  memset(&p, 0, sizeof(p));
   p.pixels = SAB_G2H(bm->bits_va);
   p.pitch = bm->pitch;
   p.width = bm->hdr.biWidth;

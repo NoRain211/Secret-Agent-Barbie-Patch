@@ -47,3 +47,14 @@ the unmodified `SDL3.dll` from SDL 3.4.18, under the zlib License:
 > 2. Altered source versions must be plainly marked as such, and must not be
 >    misrepresented as being the original software.
 > 3. This notice may not be removed or altered from any source distribution.
+
+The native Linux runtime (`native/`) uses the following:
+
+- [SDL 3.4.18](https://github.com/libsdl-org/SDL), downloaded at build time,
+  under the zlib License.
+- [stb_truetype](https://github.com/nothings/stb) 1.26, as modified by
+  [Dear ImGui](https://github.com/ocornut/imgui), copyright (c) 2017 Sean
+  Barrett, in `native/runtime/user32/stb_truetype.h`, used under the MIT
+  License (the file also offers a public-domain dedication). The full license
+  text is at the end of that file. No font files are distributed; system fonts
+  are loaded at runtime.

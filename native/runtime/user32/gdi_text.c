@@ -352,6 +352,10 @@ static void blend_pixel(const struct target* t, int x, int y, uint32_t color,
     uint32_t rm = t->red_mask ? t->red_mask : 0xF800u;
     uint32_t gm = t->green_mask ? t->green_mask : 0x07E0u;
     uint32_t bm = t->blue_mask ? t->blue_mask : 0x001Fu;
+    /* `color` is already packed into the 16-bit format, not a COLORREF. */
+    sr = mask_channel(color, rm);
+    sg = mask_channel(color, gm);
+    sb = mask_channel(color, bm);
     dr = mask_channel(dst, rm);
     dg = mask_channel(dst, gm);
     db = mask_channel(dst, bm);
