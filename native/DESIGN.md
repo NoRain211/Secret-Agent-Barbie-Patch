@@ -130,6 +130,12 @@ your report).
   synthetic VAs (`sab_com_new`). Methods are stdcall with `this` as `ARG(0)`,
   so `arg_bytes = 4 * (params + 1)`. Host state hangs off the object's extra
   bytes (store a handle or index there, not a host pointer).
+- **Cross-module creation exports:** modules reach objects owned by other
+  modules only through the export registry. `SAB_D3D!CreateDirect3D7(ddraw,
+  ppv)` (8 bytes) is called by ddraw for `IID_IDirect3D7`;
+  `SAB_AMSTREAM!CreateAMMultiMediaStream(riid, ppv)` (8 bytes) is called by
+  kernel32's `CoCreateInstance` for `CLSID_AMMultiMediaStream`. Both write the
+  new interface pointer to `ppv` and return an HRESULT.
 - **Strings:** the game is ANSI (code page 1252) with a few `W` calls; host
   code converts with explicit helpers.
 

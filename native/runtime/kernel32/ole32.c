@@ -76,12 +76,13 @@ static uint32_t dispatch_clsid(uint32_t rclsid, uint32_t pUnkOuter, uint32_t rii
     return call_create(va, 4, args);
   }
   if (guid_equal(rclsid, &CLSID_AMMultiMediaStream)) {
-    /* No runtime module implements the DirectShow stream class yet. If video
-     * later registers AMSTREAM.DLL!DllGetClassObject, route through it. */
-    uint32_t va = sab_lookup_export("AMSTREAM.DLL", "DllGetClassObject", 0);
+    /* runtime/video registers SAB_AMSTREAM!CreateAMMultiMediaStream(riid, ppv)
+     * (stdcall, 8 bytes): it writes the requested interface of a new
+     * AMMultiMediaStream object to ppv and returns an HRESULT. */
+    uint32_t va = sab_lookup_export("SAB_AMSTREAM", "CreateAMMultiMediaStream", 0);
     if (va == 0) return REGDB_E_CLASSNOTREG;
-    uint32_t args[3] = {rclsid, riid, ppv};
-    return sab_call_guest(va, 3, args);
+    uint32_t args[2] = {riid, ppv};
+    return sab_call_guest(va, 2, args);
   }
   return REGDB_E_CLASSNOTREG;
 }

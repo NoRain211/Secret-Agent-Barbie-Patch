@@ -35,6 +35,16 @@ static void fake_dinput_create(void) {
   g_eax = 0x00000009u;
 }
 
+static uint32_t g_amstream_args[2];
+static uint32_t g_amstream_calls;
+
+static void fake_amstream_create(void) {
+  g_amstream_calls++;
+  for (int i = 0; i < 2; ++i) g_amstream_args[i] = ARG(i);
+  sab_wr32(g_amstream_args[1], 0x0A0A0A0Au);
+  g_eax = S_OK;
+}
+
 static uint32_t make_guid(uint32_t a, uint16_t b, uint16_t c, const uint8_t d[8]) {
   uint32_t va = alloc_guest(16, 4);
   sab_wr32(va, a);
@@ -101,6 +111,25 @@ static void test_cocreate(void) {
   SAB_CHECK(g_dinput_args[2] == ppv);
   SAB_CHECK(g_dinput_args[3] == 0);
   SAB_CHECK(sab_rd32(ppv) == 0x55555555u);
+
+  /* CLSID_AMMultiMediaStream {49C47CE5-9BA4-11D0-8212-00C04FC32C45}: not
+   * registered until runtime/video provides SAB_AMSTREAM. */
+  const uint8_t amms[8] = {0x82, 0x12, 0x00, 0xC0, 0x4F, 0xC3, 0x2C, 0x45};
+  clsid = make_guid(0x49C47CE5u, 0x9BA4, 0x11D0, amms);
+  sab_wr32(ppv, 0xFFFFFFFFu);
+  hr = sab_test_call(ole32("CoCreateInstance"), 5, clsid, 0u, 1u, riid, ppv);
+  SAB_CHECK(hr == REGDB_E_CLASSNOTREG);
+  SAB_CHECK(sab_rd32(ppv) == 0);
+  struct sab_export amstream = {"SAB_AMSTREAM", "CreateAMMultiMediaStream", 0,
+                                fake_amstream_create, 8};
+  sab_register_exports(&amstream, 1);
+  g_amstream_calls = 0;
+  hr = sab_test_call(ole32("CoCreateInstance"), 5, clsid, 0u, 1u, riid, ppv);
+  SAB_CHECK(hr == S_OK);
+  SAB_CHECK(g_amstream_calls == 1);
+  SAB_CHECK(g_amstream_args[0] == riid);
+  SAB_CHECK(g_amstream_args[1] == ppv);
+  SAB_CHECK(sab_rd32(ppv) == 0x0A0A0A0Au);
 
   /* Unknown class. */
   const uint8_t unknown[8] = {0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA};
