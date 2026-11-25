@@ -117,6 +117,19 @@ struct sab_com_method {
 };
 uint32_t sab_com_new(const struct sab_com_method* methods, size_t count, uint32_t extra_bytes);
 
+/* ── Structured exception handling (runtime/core) ─────────────────────── */
+/* Dispatches the EXCEPTION_RECORD at `record_va` through the fs:[0] handler
+ * chain, calling MSVC frame handlers via sab_call_guest. Used by
+ * RaiseException. Returns only if a handler returns ExceptionContinueExecution;
+ * an unhandled exception calls the filter set by SetUnhandledExceptionFilter,
+ * then terminates. */
+void sab_seh_raise(uint32_t record_va);
+/* RtlUnwind: calls handlers with the unwinding flag for every frame above
+ * `target_frame_va`, then sets fs:[0] to it. */
+void sab_seh_unwind(uint32_t target_frame_va, uint32_t record_va);
+/* SetUnhandledExceptionFilter state, shared by kernel32 and core. */
+extern uint32_t g_unhandled_exception_filter;
+
 /* ── Module registration (each runtime module defines its function) ───── */
 void sab_register_kernel32(void); /* KERNEL32, ADVAPI32, WINMM (timeGetTime), OLE32 */
 void sab_register_user32(void);   /* USER32, GDI32 */

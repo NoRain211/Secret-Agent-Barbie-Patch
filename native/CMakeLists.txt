@@ -15,7 +15,8 @@ set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(SDL3
-  URL https://github.com/libsdl-org/SDL/archive/refs/tags/release-3.4.18.tar.gz)
+  URL https://github.com/libsdl-org/SDL/archive/refs/tags/release-3.4.18.tar.gz
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(SDL3)
 find_package(OpenGL REQUIRED)
 
@@ -29,6 +30,7 @@ target_link_libraries(sab_headers INTERFACE SDL3::SDL3-static OpenGL::GL)
 set(SAB_GEN_DIR "" CACHE PATH "Generated recompiled game sources")
 
 enable_testing()
+add_subdirectory(runtime/testsupport)
 
 # Each module builds a static library named sab_<module>; runtime/core links
 # them all into the secret-agent-barbie executable.

@@ -29,6 +29,15 @@ extern "C" {
 SDL_Window* sab_main_window(void);
 /* Guest HWND value handed to the game for the main window. */
 uint32_t sab_main_hwnd(void);
+/* Drains pending SDL events: translates them into guest window messages
+ * and forwards each to sab_input_handle_event. Called by PeekMessageA and by
+ * any module that blocks (for example video during MCI_WAIT playback). */
+void sab_pump_events(void);
+
+/* ── Input (implemented by runtime/dinput) ─────────────────────────────── */
+/* Receives every SDL event pumped by user32 (keyboard, mouse, gamepad,
+ * focus), so DirectInput devices can report state and buffered data. */
+void sab_input_handle_event(const SDL_Event* event);
 
 /* ── Surfaces (implemented by runtime/ddraw) ───────────────────────────── */
 enum sab_pixel_format {

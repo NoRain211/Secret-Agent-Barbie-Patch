@@ -25,7 +25,11 @@ Read this whole file before writing code. `runtime/include/sab/guest.h` and
 3. **Build and test what you write.** Every module builds with the top-level
    CMake and has unit tests registered with `add_test` that run without game
    files and without a display (use `SDL_VIDEODRIVER=dummy` /
-   `SDL_AUDIODRIVER=dummy` or test pure logic). Tests run with
+   `SDL_AUDIODRIVER=dummy` or test pure logic). Runtime modules link their
+   tests against `sab_fake_core` (`runtime/testsupport`, header
+   `sab/testsupport.h`), which provides guest memory, the allocator, the
+   export and COM registries and `sab_test_call`/`sab_test_com_call`, so they
+   build before the real core lands. Tests run with
    `cmake -S native -B native/build -G Ninja && cmake --build native/build && ctest --test-dir native/build --output-on-failure`.
 4. **Commit on your branch** in small commits with clear messages (no
    attribution trailers). Do not push and do not open pull requests; the
