@@ -98,12 +98,14 @@ static void set_material_rgba(uint32_t device, const float diffuse[4],
 
 static void set_directional_light(uint32_t device, uint32_t index,
                                   const float direction[3],
-                                  const float color[4]) {
+                                  const float diffuse[4],
+                                  const float specular[4]) {
   struct d3d_light7_g light;
   memset(&light, 0, sizeof(light));
   light.type = D3DLIGHT_DIRECTIONAL;
   memcpy(&light.direction, direction, sizeof(light.direction));
-  memcpy(&light.diffuse, color, sizeof(light.diffuse));
+  memcpy(&light.diffuse, diffuse, sizeof(light.diffuse));
+  memcpy(&light.specular, specular, sizeof(light.specular));
   light.attenuation0 = 0.0f;
   light.attenuation1 = 1.0f;
   light.attenuation2 = 0.0f;
@@ -437,7 +439,7 @@ int main(void) {
   set_material_rgba(device, white, black, black, black, 0.0f);
   const float to_scene[3] = {0, 0, 1};
   const float red[4] = {1, 0, 0, 1};
-  set_directional_light(device, 0, to_scene, red);
+  set_directional_light(device, 0, to_scene, red, black);
   clear_target(device, 0xFF000000u, 0, 0);
   SAB_CHECK(sab_test_com_call(device, D3DDEV_BEGINSCENE, 0) == D3D_OK);
   struct xyz_normal_vertex lit[3] = {
@@ -461,6 +463,22 @@ int main(void) {
   sab_surface_download(rt);
   check_pixel(rt, 8, 8, 0, 255, 0, 255, 3);
   set_state(device, D3DRS_AMBIENT, 0);
+  reset_common_state(device);
+
+  /* Specular lighting with a head-on normal and viewer: N = L = V, so the
+   * half vector equals the normal and the material power exponent is 1. */
+  set_state(device, D3DRS_LIGHTING, 1);
+  set_state(device, D3DRS_SPECULARENABLE, 1);
+  const float black_diffuse[4] = {0, 0, 0, 1};
+  set_material_rgba(device, black_diffuse, black, white, black, 8.0f);
+  set_directional_light(device, 0, to_scene, black, white);
+  clear_target(device, 0xFF000000u, 0, 0);
+  SAB_CHECK(sab_test_com_call(device, D3DDEV_BEGINSCENE, 0) == D3D_OK);
+  draw_xyz_normal(device, lit, 3);
+  SAB_CHECK(sab_test_com_call(device, D3DDEV_ENDSCENE, 0) == D3D_OK);
+  sab_surface_download(rt);
+  check_pixel(rt, 8, 8, 255, 255, 255, 255, 3);
+  SAB_CHECK(sab_test_com_call(device, D3DDEV_LIGHTENABLE, 2, 0, 0) == D3D_OK);
   reset_common_state(device);
 
   /* Linear table fog at depth 0.5 with a blue fog colour: half red, half
