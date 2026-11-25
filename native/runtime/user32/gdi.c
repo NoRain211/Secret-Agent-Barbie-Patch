@@ -259,8 +259,32 @@ static uint32_t bitmap_from_dib(uint32_t dib_va, uint32_t dib_size, bool dib_sec
 }
 
 /* ── BMP file and PE resource loading ──────────────────────────────────── */
-static uint32_t bitmap_from_bmp_file(const char* path, bool dib_section) {
+/* The game builds Windows paths (backslashes, optional drive). Try the path
+ * as given, with separators normalised, without a drive prefix, and finally
+ * as a bare file name in the current directory. */
+static FILE* open_bmp_path(const char* path) {
   FILE* f = fopen(path, "rb");
+  if (f) return f;
+  char buf[1024];
+  size_t n = strlen(path);
+  if (n == 0 || n >= sizeof(buf)) return NULL;
+  memcpy(buf, path, n + 1);
+  for (size_t i = 0; i < n; ++i) {
+    if (buf[i] == '\\') buf[i] = '/';
+  }
+  f = fopen(buf, "rb");
+  if (f) return f;
+  if (n > 2 && buf[1] == ':' && buf[2] == '/') {
+    f = fopen(buf + 2, "rb");
+    if (f) return f;
+  }
+  const char* base = strrchr(buf, '/');
+  if (base && base[1]) f = fopen(base + 1, "rb");
+  return f;
+}
+
+static uint32_t bitmap_from_bmp_file(const char* path, bool dib_section) {
+  FILE* f = open_bmp_path(path);
   if (!f) {
     sab_log("gdi: LoadImageA could not open '%s'", path);
     return 0;
