@@ -1,18 +1,18 @@
 <div align="center">
 
-# Secret Agent Barbie Windows 11 Patch
+# Secret Agent Barbie Patch
 
 **A drop-in compatibility patch that runs _Secret Agent Barbie_ (2001) on Windows 10 and 11 and on Linux through Wine, with native widescreen, a settings launcher and modern gamepad support.**
 
-[![Latest release](https://img.shields.io/github/v/release/NoRain211/Barbie-Secret-Agent-Win-11-Patch?label=release)](https://github.com/NoRain211/Barbie-Secret-Agent-Win-11-Patch/releases/latest)
-[![CI](https://github.com/NoRain211/Barbie-Secret-Agent-Win-11-Patch/actions/workflows/ci.yml/badge.svg)](https://github.com/NoRain211/Barbie-Secret-Agent-Win-11-Patch/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/NoRain211/Secret-Agent-Barbie-Patch?label=release)](https://github.com/NoRain211/Secret-Agent-Barbie-Patch/releases/latest)
+[![CI](https://github.com/NoRain211/Secret-Agent-Barbie-Patch/actions/workflows/ci.yml/badge.svg)](https://github.com/NoRain211/Secret-Agent-Barbie-Patch/actions/workflows/ci.yml)
 ![Platform: Windows 10/11 | Linux (Wine)](https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux%20(Wine)-0078D6)
 
-[Download](https://github.com/NoRain211/Barbie-Secret-Agent-Win-11-Patch/releases/latest) ·
+[Download](https://github.com/NoRain211/Secret-Agent-Barbie-Patch/releases/latest) ·
 [Release notes](RELEASE_NOTES.md) ·
 [Technical notes](TECHNICAL.md) ·
 [Reversing notes](REVERSING.md) ·
-[Report a bug](https://github.com/NoRain211/Barbie-Secret-Agent-Win-11-Patch/issues)
+[Report a bug](https://github.com/NoRain211/Secret-Agent-Barbie-Patch/issues)
 
 [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/norainsrecomps)
 
@@ -67,7 +67,7 @@ for the launcher (preinstalled on Windows 11).
 
 1. Copy the game files from the CD or ISO into a normal writable folder, such as
    `C:\Games\Secret Agent Barbie`. Do not run the game from the mounted disc.
-2. Download the ZIP from the [latest release](https://github.com/NoRain211/Barbie-Secret-Agent-Win-11-Patch/releases/latest) and extract
+2. Download the ZIP from the [latest release](https://github.com/NoRain211/Secret-Agent-Barbie-Patch/releases/latest) and extract
    it into that folder, beside `SecretAgent.exe`.
 3. Run `Secret Agent Barbie Launcher.exe` to pick settings and press
    **Launch Game**, or run `SecretAgent.exe` directly with the current settings.
@@ -155,8 +155,8 @@ The DLLs need 32-bit MinGW GCC (TDM-GCC or MSYS2 `mingw32` on Windows,
 On Windows:
 
 ```powershell
-git clone https://github.com/NoRain211/Barbie-Secret-Agent-Win-11-Patch.git
-cd Barbie-Secret-Agent-Win-11-Patch\shim-dll
+git clone https://github.com/NoRain211/Secret-Agent-Barbie-Patch.git
+cd Secret-Agent-Barbie-Patch\shim-dll
 mingw32-make clean all test
 cd ..\launcher
 go test ./...
@@ -207,7 +207,7 @@ and Linux on every push. Passing tests does not establish in-game behavior.
 
 ## Contributing
 
-When [reporting a bug](https://github.com/NoRain211/Barbie-Secret-Agent-Win-11-Patch/issues), include the patch version, steps to
+When [reporting a bug](https://github.com/NoRain211/Secret-Agent-Barbie-Patch/issues), include the patch version, steps to
 reproduce, what happened, your Windows version (or Linux distribution and Wine
 version), GPU and controller, and both log files (plus `wine.log` on Linux). Never upload game files, saves or extracted assets.
 
