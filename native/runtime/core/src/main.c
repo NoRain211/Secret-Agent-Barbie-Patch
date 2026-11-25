@@ -113,6 +113,10 @@ int main(int argc, char** argv) {
     sab_fatal("generated entry 0x%08x does not match the PE entry 0x%08x",
               sab_recomp_entry_va, sab_core_entry_va());
   }
+  if (sab_core_lookup_recomp(sab_recomp_entry_va) == NULL) {
+    sab_fatal("the generated function table has no body for entry 0x%08x",
+              sab_recomp_entry_va);
+  }
   sab_log("dispatch: %zu recompiled functions", sab_recomp_func_count);
 
   sab_register_kernel32();
