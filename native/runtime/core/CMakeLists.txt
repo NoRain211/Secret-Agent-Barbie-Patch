@@ -64,8 +64,10 @@ add_test(NAME seh_test COMMAND seh_test)
 set_tests_properties(seh_test PROPERTIES
   ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
 
-add_test(NAME core_stub_smoke
-  COMMAND ${CMAKE_COMMAND}
-          -DEXE=$<TARGET_FILE:secret-agent-barbie>
-          -DGAME_DIR=${CMAKE_CURRENT_BINARY_DIR}/smoke-game
-          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/main_exit_test.cmake)
+if(NOT SAB_GEN_DIR)
+  add_test(NAME core_stub_smoke
+    COMMAND ${CMAKE_COMMAND}
+            -DEXE=$<TARGET_FILE:secret-agent-barbie>
+            -DGAME_DIR=${CMAKE_CURRENT_BINARY_DIR}/smoke-game
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/main_exit_test.cmake)
+endif()
