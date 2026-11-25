@@ -11,6 +11,8 @@ static uint32_t g_ddraw_args[4];
 static uint32_t g_ddraw_calls;
 static uint32_t g_dsound_args[3];
 static uint32_t g_dsound_calls;
+static uint32_t g_dinput_args[4];
+static uint32_t g_dinput_calls;
 
 static void fake_ddraw_create(void) {
   g_ddraw_calls++;
@@ -24,6 +26,13 @@ static void fake_dsound_create(void) {
   for (int i = 0; i < 3; ++i) g_dsound_args[i] = ARG(i);
   sab_wr32(g_dsound_args[1], 0x87654321u);
   g_eax = 0x00000007u;
+}
+
+static void fake_dinput_create(void) {
+  g_dinput_calls++;
+  for (int i = 0; i < 4; ++i) g_dinput_args[i] = ARG(i);
+  sab_wr32(g_dinput_args[2], 0x55555555u);
+  g_eax = 0x00000009u;
 }
 
 static uint32_t make_guid(uint32_t a, uint16_t b, uint16_t c, const uint8_t d[8]) {
@@ -48,8 +57,9 @@ static void test_cocreate(void) {
   struct sab_export exports[] = {
       {"DDRAW.DLL", "DirectDrawCreateEx", 0, fake_ddraw_create, 16},
       {"DSOUND.DLL", NULL, 1, fake_dsound_create, 12},
+      {"DINPUT.DLL", "DirectInputCreateA", 0, fake_dinput_create, 16},
   };
-  sab_register_exports(exports, 2);
+  sab_register_exports(exports, 3);
 
   const uint8_t dd7[8] = {0x9C, 0xFE, 0x00, 0xC0, 0x4F, 0xC2, 0x98, 0x63};
   const uint8_t iid[8] = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88};
@@ -78,6 +88,19 @@ static void test_cocreate(void) {
   SAB_CHECK(g_dsound_args[0] == 0);
   SAB_CHECK(g_dsound_args[1] == ppv);
   SAB_CHECK(sab_rd32(ppv) == 0x87654321u);
+
+  const uint8_t di[8] = {0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00};
+  clsid = make_guid(0x25E609E0u, 0xB259, 0x11CF, di);
+  sab_wr32(ppv, 0);
+  g_dinput_calls = 0;
+  hr = sab_test_call(ole32("CoCreateInstance"), 5, clsid, 0u, 1u, riid, ppv);
+  SAB_CHECK(hr == 9u);
+  SAB_CHECK(g_dinput_calls == 1);
+  SAB_CHECK(g_dinput_args[0] == 0x00400000u);
+  SAB_CHECK(g_dinput_args[1] == 0x0700u);
+  SAB_CHECK(g_dinput_args[2] == ppv);
+  SAB_CHECK(g_dinput_args[3] == 0);
+  SAB_CHECK(sab_rd32(ppv) == 0x55555555u);
 
   /* Unknown class. */
   const uint8_t unknown[8] = {0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA};
