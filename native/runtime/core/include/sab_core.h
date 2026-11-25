@@ -60,6 +60,10 @@ bool sab_core_mem_init(void);
 bool sab_core_mem_commit(uint32_t va, uint32_t size, uint32_t page_prot);
 bool sab_core_mem_decommit(uint32_t va, uint32_t size);
 bool sab_core_mem_protect(uint32_t va, uint32_t size, uint32_t page_prot);
+/* True when every page of [va, va+size) has at least the requested PAGE_*
+ * access (read/write/execute).  Backs IsBadReadPtr/IsBadWritePtr/IsBadCodePtr
+ * and VirtualQuery. */
+bool sab_core_mem_accessible(uint32_t va, uint32_t size, uint32_t page_prot);
 
 /* ── Page allocations (VirtualAlloc backing) ────────────────────────────────
  * A reservation/commit tracker over the guest address space.  A page range is

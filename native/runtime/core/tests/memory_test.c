@@ -16,27 +16,38 @@ int main(void) {
   CHECK(g_mem != NULL);
 
   /* The null guard and the low 64 KiB are never committed. */
+  CHECK(!sab_core_mem_accessible(0x8000u, 1, SAB_PAGE_READONLY));
+  CHECK(!sab_core_mem_accessible(0u, 1, SAB_PAGE_READONLY));
   test_expect_signal(write_zero_page, SIGSEGV);
   test_expect_signal(write_guard_page, SIGSEGV);
 
   /* Raw commit/decommit. */
   g_test_page = 0x30000000u;
+  CHECK(!sab_core_mem_accessible(g_test_page, 0x1000, SAB_PAGE_READONLY));
   CHECK(sab_core_mem_commit(g_test_page, 0x1000, SAB_PAGE_READWRITE));
+  CHECK(sab_core_mem_accessible(g_test_page, 0x1000, SAB_PAGE_READONLY));
+  CHECK(sab_core_mem_accessible(g_test_page, 0x1000, SAB_PAGE_READWRITE));
+  CHECK(!sab_core_mem_accessible(g_test_page, 0x1000, SAB_PAGE_EXECUTE_READ));
   *(volatile uint8_t*)(g_mem + g_test_page) = 0x5A;
   CHECK(*(volatile uint8_t*)(g_mem + g_test_page) == 0x5A);
   CHECK(sab_core_mem_decommit(g_test_page, 0x1000));
+  CHECK(!sab_core_mem_accessible(g_test_page, 0x1000, SAB_PAGE_READONLY));
   test_expect_signal(write_test_page, SIGSEGV);
 
   /* Reserve a range: committing only part of it must leave the rest faulting. */
   uint32_t range = sab_core_pages_reserve(0, 0x4000);
   CHECK(range != 0);
   CHECK(range >= SAB_PAGE_ARENA_BASE && range < SAB_PAGE_ARENA_END);
+  CHECK(!sab_core_mem_accessible(range, 0x1000, SAB_PAGE_READONLY));
   CHECK(sab_core_pages_commit(range, 0x1000, SAB_PAGE_READWRITE));
+  CHECK(sab_core_mem_accessible(range, 0x1000, SAB_PAGE_READWRITE));
+  CHECK(!sab_core_mem_accessible(range + 0x1000, 0x1000, SAB_PAGE_READONLY));
   *(volatile uint32_t*)(g_mem + range) = 0xA5A5A5A5u;
   CHECK(*(volatile uint32_t*)(g_mem + range) == 0xA5A5A5A5u);
   g_test_page = range + 0x1000;
   test_expect_signal(write_test_page, SIGSEGV);
   CHECK(sab_core_pages_decommit(range, 0x1000));
+  CHECK(!sab_core_mem_accessible(range, 0x1000, SAB_PAGE_READONLY));
   g_test_page = range;
   test_expect_signal(write_test_page, SIGSEGV);
   CHECK(sab_core_pages_free(range, 0));
@@ -73,6 +84,9 @@ int main(void) {
 
   /* TEB, PEB and stack setup. */
   CHECK(sab_core_process_init(NULL));
+  CHECK(sab_core_mem_accessible(SAB_TEB_VA, 0x10, SAB_PAGE_READONLY));
+  CHECK(sab_core_mem_accessible(SAB_STACK_INITIAL_ESP, 4, SAB_PAGE_READWRITE));
+  CHECK(!sab_core_mem_accessible(SAB_STACK_BASE - 4, 4, SAB_PAGE_READONLY));
   CHECK(g_fs_base == SAB_TEB_VA);
   CHECK(sab_rd32(g_fs_base + 0x00) == 0xFFFFFFFFu);
   CHECK(sab_rd32(g_fs_base + 0x04) == SAB_STACK_TOP);

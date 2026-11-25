@@ -46,6 +46,14 @@ bool     sab_core_pages_free(uint32_t va, uint32_t size); /* size 0 releases all
 bool sab_core_mem_commit(uint32_t va, uint32_t size, uint32_t page_prot);
 bool sab_core_mem_decommit(uint32_t va, uint32_t size);
 bool sab_core_mem_protect(uint32_t va, uint32_t size, uint32_t page_prot);
+
+/* Current access check, backed by a per-page access bitmap.  Use this for
+ * IsBadReadPtr / IsBadWritePtr / IsBadCodePtr / VirtualQuery:
+ *   read  -> SAB_PAGE_READONLY
+ *   write -> SAB_PAGE_READWRITE
+ *   code  -> SAB_PAGE_EXECUTE_READ
+ */
+bool sab_core_mem_accessible(uint32_t va, uint32_t size, uint32_t page_prot);
 ```
 
 `page_prot` takes the Win32 `PAGE_*` values passed through unchanged.

@@ -25,6 +25,13 @@ static size_t g_range_count;
 static size_t g_range_capacity;
 static uint32_t g_next_group = 1;
 
+/* One byte per 4 KiB guest page: bit0 read, bit1 write, bit2 execute.
+ * Updated by every mprotect_span(); used by IsBad*Ptr and VirtualQuery. */
+#define PAGE_BIT_READ 1u
+#define PAGE_BIT_WRITE 2u
+#define PAGE_BIT_EXEC 4u
+static uint8_t* g_page_access;
+
 static uint32_t align_down(uint32_t value, uint32_t align) {
   return value & ~(align - 1u);
 }
@@ -65,12 +72,33 @@ static int host_prot(uint32_t page_prot) {
   return p;
 }
 
+static uint8_t access_bits(uint32_t page_prot) {
+  uint8_t bits = 0;
+  if (page_prot & (SAB_PAGE_READONLY | SAB_PAGE_READWRITE | SAB_PAGE_WRITECOPY |
+                   SAB_PAGE_EXECUTE_READ | SAB_PAGE_EXECUTE_READWRITE |
+                   SAB_PAGE_EXECUTE_WRITECOPY)) {
+    bits |= PAGE_BIT_READ;
+  }
+  if (page_prot & (SAB_PAGE_READWRITE | SAB_PAGE_WRITECOPY |
+                   SAB_PAGE_EXECUTE_READWRITE | SAB_PAGE_EXECUTE_WRITECOPY)) {
+    bits |= PAGE_BIT_WRITE;
+  }
+  if (page_prot & (SAB_PAGE_EXECUTE | SAB_PAGE_EXECUTE_READ |
+                   SAB_PAGE_EXECUTE_READWRITE | SAB_PAGE_EXECUTE_WRITECOPY)) {
+    bits |= PAGE_BIT_EXEC;
+  }
+  return bits;
+}
+
 static bool mprotect_span(uint32_t va, uint32_t size, uint32_t page_prot) {
   if (g_mem == NULL) return false;
   if (mprotect(g_mem + va, size, host_prot(page_prot)) != 0) {
     sab_log("memory: mprotect(0x%08x, 0x%x, 0x%x) failed: %s", va, size,
             page_prot, strerror(errno));
     return false;
+  }
+  if (g_page_access != NULL) {
+    memset(g_page_access + (va >> 12), access_bits(page_prot), size >> 12);
   }
   return true;
 }
@@ -85,6 +113,12 @@ bool sab_core_mem_init(void) {
   void* p = mmap(NULL, (size_t)1u << 32, PROT_NONE, flags, -1, 0);
   if (p == MAP_FAILED) {
     sab_log("memory: cannot reserve 4 GiB guest window: %s", strerror(errno));
+    return false;
+  }
+  g_page_access = calloc(1u << 20, 1);
+  if (g_page_access == NULL) {
+    munmap(p, (size_t)1u << 32);
+    sab_log("memory: cannot allocate the page-access bitmap");
     return false;
   }
   g_mem = (uint8_t*)p;
@@ -110,6 +144,19 @@ bool sab_core_mem_protect(uint32_t va, uint32_t size, uint32_t page_prot) {
   uint32_t start, span;
   if (!page_span(va, size, &start, &span)) return false;
   return mprotect_span(start, span, page_prot);
+}
+
+bool sab_core_mem_accessible(uint32_t va, uint32_t size, uint32_t page_prot) {
+  if (size == 0) return true;
+  if (g_mem == NULL || g_page_access == NULL || va < SAB_NULL_GUARD_END) return false;
+  uint64_t start = (uint64_t)va & ~((uint64_t)PAGE_SIZE - 1u);
+  uint64_t end = ((uint64_t)va + size + PAGE_SIZE - 1u) & ~((uint64_t)PAGE_SIZE - 1u);
+  if (end > 0x100000000ull) return false;
+  uint8_t required = access_bits(page_prot);
+  for (uint64_t page = start; page < end; page += PAGE_SIZE) {
+    if ((g_page_access[page >> 12] & required) != required) return false;
+  }
+  return true;
 }
 
 /* ── Page range tracker ─────────────────────────────────────────────────── */
