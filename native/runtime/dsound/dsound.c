@@ -1983,7 +1983,7 @@ static const struct sab_export dsound_exports[] = {
 
 void sab_register_dsound(void) {
   if (g_lock == NULL) g_lock = SDL_CreateMutex();
-  g_no_device = getenv("SAB_DSOUND_NODEVICE") != NULL;
+  g_no_device = getenv("SAB_DSOUND_NODEVICE") != NULL; /* test hook: force the timer path */
   g_last_ns = now_ns();
   g_last_callback_ns = g_last_ns;
   sab_register_exports(dsound_exports, sizeof dsound_exports / sizeof dsound_exports[0]);
