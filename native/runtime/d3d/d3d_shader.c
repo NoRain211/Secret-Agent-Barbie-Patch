@@ -217,7 +217,7 @@ static void emit_position(struct sb* b, const struct d3d_shader_key* key) {
   if (key->position == D3D_POSITION_XYZRHW) {
     sb_addf(b,
             "  gl_Position = vec4(2.0 * (a_position.x - %s.x) / max(%s.z, 1.0) - 1.0,\n"
-            "                     1.0 - 2.0 * (a_position.y - %s.y) / max(%s.w, 1.0),\n"
+            "                     2.0 * (a_position.y - %s.y) / max(%s.w, 1.0) - 1.0,\n"
             "                     2.0 * a_position.z - 1.0,\n"
             "                     1.0);\n",
             D3D_SHADER_U_VIEWPORT, D3D_SHADER_U_VIEWPORT,
@@ -251,7 +251,7 @@ static void emit_position(struct sb* b, const struct d3d_shader_key* key) {
   sb_addf(b, "  vec3 cam = (%s * wp).xyz;\n", D3D_SHADER_U_VIEW);
   sb_addf(b,
           "  vec4 cp = %s * wp;\n"
-          "  gl_Position = vec4(cp.x, cp.y,\n"
+          "  gl_Position = vec4(cp.x, -cp.y,\n"
           "      cp.z * (2.0 * (%s.y - %s.x)) + cp.w * (2.0 * %s.x - 1.0),\n"
           "      cp.w);\n",
           D3D_SHADER_U_PROJ, D3D_SHADER_U_ZRANGE, D3D_SHADER_U_ZRANGE,

@@ -246,11 +246,11 @@ void sab_surface_download(struct sab_surface* s) {
   glPixelStorei(GL_PACK_ALIGNMENT, 1);
   glReadPixels(0, 0, (GLsizei)s->width, (GLsizei)s->height, GL_RGBA,
                GL_UNSIGNED_BYTE, rgba);
+  /* Like runtime/ddraw: texture/framebuffer row 0 is the surface's top row
+   * (d3d renders with y flipped), so rows copy straight across. */
   for (uint32_t y = 0; y < s->height; ++y) {
-    const uint32_t src_y = s->height - 1 - y;
     for (uint32_t x = 0; x < s->width; ++x) {
-      fake_write_rgba(s, x, y,
-                      rgba + ((size_t)src_y * s->width + x) * 4);
+      fake_write_rgba(s, x, y, rgba + ((size_t)y * s->width + x) * 4);
     }
   }
   free(rgba);

@@ -303,6 +303,18 @@ static void draw_texture(GLuint texture, uint32_t width, uint32_t height) {
   if (win_w <= 0 || win_h <= 0) return;
 
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  /* runtime/d3d shares this context and leaves its pipeline state bound
+   * (culling, scissor, stencil, masks...); reset everything the full-screen
+   * triangle depends on. */
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_BLEND);
+  glDisable(GL_CULL_FACE);
+  glDisable(GL_SCISSOR_TEST);
+  glDisable(GL_STENCIL_TEST);
+  glDisable(GL_POLYGON_OFFSET_FILL);
+  for (GLenum i = 0; i < 8; ++i) glDisable(GL_CLIP_DISTANCE0 + i);
+  glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+  glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
   glViewport(0, 0, win_w, win_h);
   glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
@@ -322,8 +334,6 @@ static void draw_texture(GLuint texture, uint32_t width, uint32_t height) {
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, texture);
   glUniform1i(glGetUniformLocation(g_gl.program, "u_tex"), 0);
-  glDisable(GL_DEPTH_TEST);
-  glDisable(GL_BLEND);
   glBindVertexArray(g_gl.vao);
   glDrawArrays(GL_TRIANGLES, 0, 3);
   glBindVertexArray(0);

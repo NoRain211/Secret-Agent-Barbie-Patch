@@ -467,7 +467,9 @@ static void apply_render_state(const struct d3d_device_state* state,
     glDisable(GL_BLEND);
   }
 
-  glFrontFace(GL_CW); /* D3D's front face is clockwise */
+  /* D3D's front face is clockwise; rendering with y flipped (render targets
+   * keep row 0 at the top, like DirectDraw surfaces) mirrors the winding. */
+  glFrontFace(GL_CCW);
   if (rs[D3DRS_CULLMODE] == D3DCULL_NONE) {
     glDisable(GL_CULL_FACE);
   } else {
@@ -498,7 +500,9 @@ static void apply_render_state(const struct d3d_device_state* state,
   }
 
   if (rt) {
-    GLint vy = (GLint)(rt->height - state->viewport.y - state->viewport.height);
+    /* Row 0 of a render target is the top row (gfx.h convention shared with
+     * ddraw), so D3D's top-left viewport origin maps straight to GL y. */
+    GLint vy = (GLint)state->viewport.y;
     glViewport((GLint)state->viewport.x, vy,
                (GLsizei)state->viewport.width,
                (GLsizei)state->viewport.height);
@@ -804,7 +808,7 @@ bool d3d_gl_clear(struct d3d_device_state* state, uint32_t flags,
       if (right > (int32_t)rt->width) right = (int32_t)rt->width;
       if (bottom > (int32_t)rt->height) bottom = (int32_t)rt->height;
       if (right <= left || bottom <= top) continue;
-      glScissor(left, (GLint)rt->height - bottom, right - left, bottom - top);
+      glScissor(left, top, right - left, bottom - top);
       glClear(bits);
     }
     glDisable(GL_SCISSOR_TEST);

@@ -129,6 +129,33 @@ int main(void) {
     rgba[i * 4 + 3] = 0xFF;
   }
   sab_gfx_present_rgba(rgba, 4, 4, 4 * 4);
+
+  /* runtime/d3d leaves its state bound in the shared context. With culling
+   * of counter-clockwise front faces (the game's CULLMODE CW), a 1x1
+   * scissor and a closed color mask, presentation must still show the frame
+   * (it went black in the game before ddraw reset this state). */
+  glEnable(GL_CULL_FACE);
+  glFrontFace(GL_CCW);
+  glCullFace(GL_FRONT);
+  glEnable(GL_SCISSOR_TEST);
+  glScissor(0, 0, 1, 1);
+  glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+  uint8_t solid[4 * 4 * 4];
+  for (uint32_t i = 0; i < 4 * 4; ++i) {
+    solid[i * 4 + 0] = 0x20;
+    solid[i * 4 + 1] = 0xC0;
+    solid[i * 4 + 2] = 0x60;
+    solid[i * 4 + 3] = 0xFF;
+  }
+  sab_gfx_present_rgba(solid, 4, 4, 4 * 4);
+  /* Reading the window back is unreliable on virtual displays, so check that
+   * presentation reset the state that hid the frame. */
+  GLboolean mask[4] = {GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE};
+  glGetBooleanv(GL_COLOR_WRITEMASK, mask);
+  SAB_CHECK(!glIsEnabled(GL_CULL_FACE));
+  SAB_CHECK(!glIsEnabled(GL_SCISSOR_TEST));
+  SAB_CHECK(!glIsEnabled(GL_STENCIL_TEST));
+  SAB_CHECK(mask[0] && mask[1] && mask[2] && mask[3]);
   uint32_t w = 0, h = 0, bpp = 0;
   sab_gfx_display_mode(&w, &h, &bpp);
   SAB_CHECK(w == 640 && h == 480 && bpp == 16);
