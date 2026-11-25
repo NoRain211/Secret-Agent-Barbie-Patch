@@ -117,6 +117,7 @@ void sub_00401234(void) {
   if (SAB_SEH_TRY(_seh, 0x00401234u)) {
     g_esp = sab_seh_resume_esp();
     ebp = sab_seh_resume_ebp();
+    g_seh_ebp = ebp;   /* __SEH_epilog reads the bridge */
     switch (sab_seh_resume_eip()) {
     case 0x00401300u: goto loc_401300;   /* every __except/catch target */
     case 0x00401380u: goto loc_401380;
