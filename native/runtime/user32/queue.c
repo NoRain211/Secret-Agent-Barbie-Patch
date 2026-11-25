@@ -258,6 +258,11 @@ void sab_queue_message(uint32_t hwnd, uint32_t msg, uint32_t wparam, uint32_t lp
   e->ch = ch;
 }
 
+/* gfx.h: lets other modules post window messages (PostMessageA semantics). */
+void sab_post_guest_message(uint32_t hwnd, uint32_t msg, uint32_t wparam, uint32_t lparam) {
+  sab_queue_message(hwnd ? hwnd : sab_main_hwnd(), msg, wparam, lparam, 0);
+}
+
 static bool message_matches(const MSG* m, uint32_t hwnd, uint32_t min, uint32_t max) {
   if (hwnd) {
     if (m->hwnd != hwnd) return false;

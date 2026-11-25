@@ -33,6 +33,10 @@ uint32_t sab_main_hwnd(void);
  * and forwards each to sab_input_handle_event. Called by PeekMessageA and by
  * any module that blocks (for example video during MCI_WAIT playback). */
 void sab_pump_events(void);
+/* Posts a message to the guest window's queue, like PostMessageA (hwnd 0 =
+ * main window). Used by modules that notify the game asynchronously, e.g.
+ * MM_MCINOTIFY from CD audio playback. */
+void sab_post_guest_message(uint32_t hwnd, uint32_t msg, uint32_t wparam, uint32_t lparam);
 
 /* ── Input (implemented by runtime/dinput) ─────────────────────────────── */
 /* Receives every SDL event pumped by user32 (keyboard, mouse, gamepad,
