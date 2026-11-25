@@ -651,7 +651,10 @@ static void bind_textures(const struct d3d_device_state* state,
 bool d3d_gl_draw(struct d3d_device_state* state, uint32_t primitive,
                  const struct d3d_vertex_stream* stream, uint32_t indices_va,
                  uint32_t index_count) {
-  if (!stream || !stream->vertex_count) return false;
+  if (!stream || !stream->vertex_count ||
+      stream->vertex_count > D3DMAXNUMVERTICES ||
+      index_count > D3DMAXNUMVERTICES)
+    return false;
   if (index_count && !indices_va) return false;
   const uint32_t min_vertices = d3d_primitive_min_vertices(primitive);
   const GLenum mode = (GLenum)d3d_gl_primitive(primitive);

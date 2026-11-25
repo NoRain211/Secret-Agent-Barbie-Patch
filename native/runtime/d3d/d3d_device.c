@@ -1267,7 +1267,8 @@ static void dev_DrawPrimitiveVB(void) {
   struct d3d_vb_host* vb = get_vb(ARG(2));
   uint32_t start = ARG(3);
   uint32_t count = ARG(4);
-  if (!host || !vb || start + count > vb->desc.num_vertices) {
+  if (!host || !vb || start > vb->desc.num_vertices ||
+      count > vb->desc.num_vertices - start) {
     g_eax = D3DERR_INVALIDPARAMS;
     return;
   }
@@ -1292,7 +1293,8 @@ static void dev_DrawIndexedPrimitiveVB(void) {
   uint32_t count = ARG(4);
   uint32_t indices_va = ARG(5);
   uint32_t index_count = ARG(6);
-  if (!host || !vb || !indices_va || start + count > vb->desc.num_vertices) {
+  if (!host || !vb || !indices_va || start > vb->desc.num_vertices ||
+      count > vb->desc.num_vertices - start) {
     g_eax = D3DERR_INVALIDPARAMS;
     return;
   }
@@ -1605,8 +1607,10 @@ static void vb_ProcessVertices(void) {
   struct d3d_vb_host* src = get_vb(ARG(4));
   uint32_t src_index = ARG(5);
   struct d3d_device_host* device = get_device(ARG(6));
-  if (!dst || !src || !device || dst_index + count > dst->desc.num_vertices ||
-      src_index + count > src->desc.num_vertices) {
+  if (!dst || !src || !device || dst_index > dst->desc.num_vertices ||
+      count > dst->desc.num_vertices - dst_index ||
+      src_index > src->desc.num_vertices ||
+      count > src->desc.num_vertices - src_index) {
     g_eax = D3DERR_INVALIDPARAMS;
     return;
   }
