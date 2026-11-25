@@ -632,18 +632,21 @@ static void upload_uniforms(struct program_entry* e,
 }
 
 static void bind_textures(const struct d3d_device_state* state,
-                          struct program_entry* e, uint32_t stages) {
+                          uint32_t stages) {
+  /* Upload first: ddraw's upload owns its own GL state and may bind its
+   * texture to any unit.  Bind our units only after every upload. */
   for (uint32_t i = 0; i < D3DMAX_TEXTURE_STAGES; ++i) {
-    glActiveTexture(GL_TEXTURE0 + (GLenum)i);
+    struct sab_surface* s = surface_for(state->texture_va[i]);
+    if (s && (s->sync == SAB_SYNC_CPU_NEWER || s->gl_tex == 0))
+      sab_surface_upload(s);
+  }
+  for (uint32_t i = 0; i < D3DMAX_TEXTURE_STAGES; ++i) {
     struct sab_surface* s = surface_for(state->texture_va[i]);
     GLuint tex = g_white_texture;
-    if (s) {
-      if (s->sync == SAB_SYNC_CPU_NEWER || s->gl_tex == 0) sab_surface_upload(s);
-      if (s->gl_tex) tex = s->gl_tex;
-    }
+    if (s && s->gl_tex) tex = s->gl_tex;
+    glActiveTexture(GL_TEXTURE0 + (GLenum)i);
     glBindTexture(GL_TEXTURE_2D, tex);
     if (i < stages) set_tex_stream_parameters(state, i);
-    if (e->u_tex[i] >= 0) glUniform1i(e->u_tex[i], (GLint)i);
   }
   glActiveTexture(GL_TEXTURE0);
 }
@@ -702,8 +705,12 @@ bool d3d_gl_draw(struct d3d_device_state* state, uint32_t primitive,
 
   glUseProgram(e->program);
   upload_uniforms(e, state);
+  bind_textures(state, key.stage_count);
+  /* Texture uploads run ddraw code that may have changed framebuffer,
+   * program or pipeline state.  Re-assert everything after it. */
+  sab_surface_bind_render_target(rt);
   apply_render_state(state, rt);
-  bind_textures(state, e, key.stage_count);
+  glUseProgram(e->program);
 
   glBindVertexArray(g_vao);
   glBindBuffer(GL_ARRAY_BUFFER, g_vbo);
