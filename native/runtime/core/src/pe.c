@@ -271,6 +271,11 @@ bool sab_core_load_image(const uint8_t* data, size_t size, const char* source_na
       set_error(error, error_size, "section %s raw data is truncated", local[i].name);
       return false;
     }
+    if (local[i].raw_size != 0 && local[i].raw_off < size_headers) {
+      set_error(error, error_size, "section %s raw data overlaps the PE headers",
+                local[i].name);
+      return false;
+    }
     if (mapped != 0 && local[i].rva < size_headers) {
       set_error(error, error_size, "section %s overlaps the PE headers",
                 local[i].name);
