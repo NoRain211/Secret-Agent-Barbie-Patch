@@ -23,7 +23,6 @@ struct page_range {
 static struct page_range* g_ranges;
 static size_t g_range_count;
 static size_t g_range_capacity;
-static uint32_t g_page_top = SAB_PAGE_ARENA_END;
 static uint32_t g_next_group = 1;
 
 static uint32_t align_down(uint32_t value, uint32_t align) {
@@ -250,23 +249,20 @@ uint32_t sab_core_pages_alloc(uint32_t hint_va, uint32_t size, uint32_t page_pro
         }
       }
     }
-  } else if (rounded_size <= g_page_top - SAB_PAGE_ARENA_BASE) {
-    uint32_t candidate = align_down(g_page_top - rounded_size, PAGE_SIZE);
+  } else if (rounded_size <= SAB_PAGE_ARENA_END - SAB_PAGE_ARENA_BASE) {
+    uint32_t candidate = align_down(SAB_PAGE_ARENA_END - rounded_size, PAGE_SIZE);
     while (candidate >= SAB_PAGE_ARENA_BASE) {
-      if (candidate + rounded_size <= g_page_top &&
-          !range_overlaps(candidate, rounded_size) &&
+      if (!range_overlaps(candidate, rounded_size) &&
           !conflicts_with_fixed(candidate, rounded_size)) {
         break;
       }
-      if (candidate < PAGE_SIZE) break;
+      if (candidate < SAB_PAGE_ARENA_BASE + PAGE_SIZE) break;
       candidate -= PAGE_SIZE;
     }
-    if (candidate >= SAB_PAGE_ARENA_BASE &&
-        candidate + rounded_size <= g_page_top) {
+    if (candidate >= SAB_PAGE_ARENA_BASE) {
       uint32_t group = new_group();
       if (range_add(candidate, rounded_size, page_prot, group) &&
           mprotect_span(candidate, rounded_size, page_prot)) {
-        g_page_top = candidate;
         result = candidate;
       } else {
         for (size_t i = 0; i < g_range_count; ++i) {
@@ -299,21 +295,18 @@ uint32_t sab_core_pages_reserve(uint32_t hint_va, uint32_t size) {
         range_add(va, rounded_size, 0, new_group())) {
       result = va;
     }
-  } else if (rounded_size <= g_page_top - SAB_PAGE_ARENA_BASE) {
-    uint32_t candidate = align_down(g_page_top - rounded_size, PAGE_SIZE);
+  } else if (rounded_size <= SAB_PAGE_ARENA_END - SAB_PAGE_ARENA_BASE) {
+    uint32_t candidate = align_down(SAB_PAGE_ARENA_END - rounded_size, PAGE_SIZE);
     while (candidate >= SAB_PAGE_ARENA_BASE) {
-      if (candidate + rounded_size <= g_page_top &&
-          !range_overlaps(candidate, rounded_size) &&
+      if (!range_overlaps(candidate, rounded_size) &&
           !conflicts_with_fixed(candidate, rounded_size)) {
         break;
       }
-      if (candidate < PAGE_SIZE) break;
+      if (candidate < SAB_PAGE_ARENA_BASE + PAGE_SIZE) break;
       candidate -= PAGE_SIZE;
     }
     if (candidate >= SAB_PAGE_ARENA_BASE &&
-        candidate + rounded_size <= g_page_top &&
         range_add(candidate, rounded_size, 0, new_group())) {
-      g_page_top = candidate;
       result = candidate;
     }
   }

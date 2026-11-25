@@ -50,7 +50,15 @@ int main(void) {
   CHECK(sab_core_pages_reserve(group, 0x4000) == group);
   CHECK(sab_core_pages_free(group, 0));
 
-  /* Hint-less page allocation. */
+  /* Hint-less page allocation, including reuse of a freed top-of-arena gap. */
+  uint32_t page1 = sab_core_pages_alloc(0, 0x1000, SAB_PAGE_READWRITE);
+  uint32_t page2 = sab_core_pages_alloc(0, 0x1000, SAB_PAGE_READWRITE);
+  CHECK(page1 != 0 && page2 != 0 && page1 != page2);
+  CHECK(sab_core_pages_free(page2, 0x1000));
+  uint32_t page3 = sab_core_pages_alloc(0, 0x1000, SAB_PAGE_READWRITE);
+  CHECK(page3 == page2);
+  CHECK(sab_core_pages_free(page1, 0x1000));
+  CHECK(sab_core_pages_free(page3, 0x1000));
   uint32_t page = sab_core_pages_alloc(0, 0x2000, SAB_PAGE_READWRITE);
   CHECK(page != 0);
   memset(g_mem + page, 0x33, 0x2000);

@@ -109,6 +109,8 @@ int main(void) {
   CHECK(sab_rd8(0x00402000) == 0x90); /* raw .data */
   CHECK(sab_rd8(0x00402200) == 0x00); /* zero-fill beyond .data raw size */
   CHECK(sab_rd8(0x00402fff) == 0x00);
+  sab_wr32(0x00402100, 0x5aa55aa5u); /* .data is mapped writable */
+  CHECK(sab_rd32(0x00402100) == 0x5aa55aa5u);
 
   CHECK(sab_core_bind_imports());
   CHECK(sab_core_import_count() == 2);

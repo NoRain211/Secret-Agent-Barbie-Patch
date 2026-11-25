@@ -141,10 +141,21 @@ static uint32_t block_of_payload(uint32_t va) {
     uint32_t block = sab_rd32(va - 12);
     if (block >= HEAP_BASE && block < g_heap_committed_top &&
         (block & 15u) == 0 && va >= block + BLK_HDR) {
-      return block;
+      uint32_t bsize = blk_size(block);
+      if (bsize >= MIN_BLK && (bsize & 15u) == 0 &&
+          (uint64_t)block + bsize <= g_heap_committed_top &&
+          va < block + bsize) {
+        return block;
+      }
     }
   }
-  if (direct >= HEAP_BASE && (direct & 15u) == 0) return direct;
+  if (direct >= HEAP_BASE && (direct & 15u) == 0) {
+    uint32_t dsize = blk_size(direct);
+    if (dsize >= MIN_BLK && (dsize & 15u) == 0 &&
+        (uint64_t)direct + dsize <= g_heap_committed_top) {
+      return direct;
+    }
+  }
   return 0;
 }
 
@@ -196,22 +207,24 @@ static uint32_t heap_alloc_locked(uint32_t size, uint32_t align) {
   }
 
   free_remove(block);
-  uint32_t total = blk_size(block);
   split_block_locked(block, block_size);
   /* split_block_locked may have shrunk the used part to block_size. */
   uint32_t usable_start = block + BLK_HDR;
   uint32_t returned = usable_start;
   uint32_t block_total = blk_size(block);
   if (align > 16) {
-    uint32_t aligned = (usable_start + align - 1u) & ~(align - 1u);
+    uint64_t aligned64 = ((uint64_t)usable_start + align - 1u) &
+                         ~((uint64_t)align - 1u);
+    if (aligned64 > UINT32_MAX || aligned64 + size >
+        (uint64_t)block + block_total) {
+      sab_fatal("heap: over-aligned allocation overflow (align 0x%x size 0x%x)",
+                align, size);
+    }
+    uint32_t aligned = (uint32_t)aligned64;
     if (aligned != usable_start) {
       /* Both prefix words live inside the allocated block. */
-      if (aligned - 16 < usable_start ||
-          (uint64_t)aligned + size > (uint64_t)block + block_total) {
-        /* Should never happen with the over-allocation above. */
-        blk_set(block, total, false);
-        free_insert(block);
-        return 0;
+      if (aligned - 16 < usable_start) {
+        sab_fatal("heap: impossible over-alignment prefix at 0x%08x", aligned);
       }
       sab_wr32(aligned - 16, ALIGN_MAGIC);
       sab_wr32(aligned - 12, block);

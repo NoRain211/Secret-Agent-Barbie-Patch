@@ -43,7 +43,7 @@ int main(void) {
   for (unsigned i = 0; i < 64; ++i) CHECK(g_mem[b + i] == 0);
   sab_guest_free(b);
 
-  for (uint32_t align = 16; align <= 4096; align <<= 1) {
+  for (uint32_t align = 16; align <= (1u << 20); align <<= 1) {
     uint32_t p = sab_guest_alloc(123, align);
     CHECK(p != 0);
     CHECK((p & (align - 1u)) == 0);
