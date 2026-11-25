@@ -280,6 +280,11 @@ void sab_seh_raise(uint32_t record_va) {
       sab_log("seh: code 0x%08x handled at frame 0x%08x (continue execution)",
               sab_rd32(record_va + EXCEPTION_RECORD_CODE), frame);
       /* The handler chose not to transfer through the continuation slot. */
+      if (frame_plausible(frame)) {
+        sab_wr32(frame + REG_CONTINUATION, 0);
+        sab_wr32(frame + REG_SAVED_ESP, 0);
+        sab_wr32(frame + REG_SAVED_EBP, 0);
+      }
       g_pending = false;
       --g_seh_depth;
       sab_guest_free(dc);
