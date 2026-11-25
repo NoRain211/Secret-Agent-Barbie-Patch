@@ -147,6 +147,9 @@ static struct sab_ddraw_surface* wrapper_of(struct sab_surface* s) {
 
 static void upload_texture(struct sab_surface* s) {
   if (!ensure_gl() || s == NULL || s->pixels == NULL) return;
+  if (s->format == SAB_FMT_Z16 || s->format == SAB_FMT_Z24S8 ||
+      s->format == SAB_FMT_Z32)
+    return; /* depth surfaces are attached to the FBO, not sampled as colour */
   uint32_t bytes = sab_dd_pixel_bytes(s->format);
   if (bytes == 0 || s->width == 0 || s->height == 0) return;
   struct sab_ddraw_surface* o = wrapper_of(s);
