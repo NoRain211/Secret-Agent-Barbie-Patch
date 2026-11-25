@@ -360,6 +360,29 @@ int main(void) {
             D3D_OK);
   reset_common_state(device);
 
+  /* A full-screen pre-transformed quad must cover the last row and column
+   * as well (the D3D7 rasteriser's half-pixel adjustment is absorbed by
+   * GL's sample positions). */
+  struct tl_vertex fullscreen[6];
+  for (int i = 0; i < 6; ++i) {
+    fullscreen[i].x = (i == 1 || i == 3 || i == 4) ? 64.0f : 0.0f;
+    fullscreen[i].y = (i == 2 || i == 4 || i == 5) ? 64.0f : 0.0f;
+    fullscreen[i].z = 0.5f;
+    fullscreen[i].rhw = 1.0f;
+    fullscreen[i].color = 0xFFFF0000u;
+  }
+  uint32_t fullscreen_va = sab_guest_alloc(sizeof(fullscreen), 4);
+  memcpy(SAB_G2H(fullscreen_va), fullscreen, sizeof(fullscreen));
+  clear_target(device, 0xFF000000u, 0, 0);
+  SAB_CHECK(sab_test_com_call(device, D3DDEV_BEGINSCENE, 0) == D3D_OK);
+  draw_quad_tl(device, fullscreen_va, 6);
+  SAB_CHECK(sab_test_com_call(device, D3DDEV_ENDSCENE, 0) == D3D_OK);
+  sab_surface_download(rt);
+  check_pixel(rt, 0, 0, 255, 0, 0, 255, 2);
+  check_pixel(rt, 63, 0, 255, 0, 0, 255, 2);
+  check_pixel(rt, 0, 63, 255, 0, 0, 255, 2);
+  check_pixel(rt, 63, 63, 255, 0, 0, 255, 2);
+
   /* Projected (XYZ) geometry orientation: identity transforms map NDC to the
    * top-left quadrant about the flipped viewport. */
   clear_target(device, 0xFF000000u, 0, 0);
