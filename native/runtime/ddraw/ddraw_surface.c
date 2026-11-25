@@ -784,6 +784,7 @@ static void surf_AddAttachedSurface(void) {
 
 static void surf_AddOverlayDirtyRect(void) {
   (void)ARG(1);
+  sab_unimplemented("IDirectDrawSurface7::AddOverlayDirtyRect");
   g_eax = SAB_DDERR_UNSUPPORTED;
 }
 
@@ -877,6 +878,7 @@ static void surf_EnumAttachedSurfaces(void) {
 }
 
 static void surf_EnumOverlayZOrders(void) {
+  sab_unimplemented("IDirectDrawSurface7::EnumOverlayZOrders");
   g_eax = SAB_DDERR_UNSUPPORTED;
 }
 
@@ -1026,6 +1028,7 @@ static void surf_GetOverlayPosition(void) {
   uint32_t px = ARG(1), py = ARG(2);
   if (px) sab_wr32(px, 0);
   if (py) sab_wr32(py, 0);
+  sab_unimplemented("IDirectDrawSurface7::GetOverlayPosition");
   g_eax = SAB_DDERR_UNSUPPORTED;
 }
 
@@ -1169,7 +1172,10 @@ static void surf_SetColorKey(void) {
   g_eax = SAB_DD_OK;
 }
 
-static void surf_SetOverlayPosition(void) { g_eax = SAB_DDERR_UNSUPPORTED; }
+static void surf_SetOverlayPosition(void) {
+  sab_unimplemented("IDirectDrawSurface7::SetOverlayPosition");
+  g_eax = SAB_DDERR_UNSUPPORTED;
+}
 
 static void surf_SetPalette(void) {
   struct sab_ddraw_surface* o = this_surface();
@@ -1202,13 +1208,23 @@ static void surf_Unlock(void) {
   g_eax = SAB_DD_OK;
 }
 
-static void surf_UpdateOverlay(void) { g_eax = SAB_DDERR_UNSUPPORTED; }
-static void surf_UpdateOverlayDisplay(void) { g_eax = SAB_DDERR_UNSUPPORTED; }
-static void surf_UpdateOverlayZOrder(void) { g_eax = SAB_DDERR_UNSUPPORTED; }
+static void surf_UpdateOverlay(void) {
+  sab_unimplemented("IDirectDrawSurface7::UpdateOverlay");
+  g_eax = SAB_DDERR_UNSUPPORTED;
+}
+static void surf_UpdateOverlayDisplay(void) {
+  sab_unimplemented("IDirectDrawSurface7::UpdateOverlayDisplay");
+  g_eax = SAB_DDERR_UNSUPPORTED;
+}
+static void surf_UpdateOverlayZOrder(void) {
+  sab_unimplemented("IDirectDrawSurface7::UpdateOverlayZOrder");
+  g_eax = SAB_DDERR_UNSUPPORTED;
+}
 
 static void surf_GetDDInterface(void) {
   uint32_t out = ARG(1);
   if (out != 0) sab_wr32(out, 0);
+  sab_unimplemented("IDirectDrawSurface7::GetDDInterface");
   g_eax = SAB_DDERR_UNSUPPORTED;
 }
 
@@ -1220,11 +1236,15 @@ static void surf_SetSurfaceDesc(void) {
   g_eax = SAB_DDERR_UNSUPPORTED;
 }
 
-static void surf_SetPrivateData(void) { g_eax = SAB_DDERR_UNSUPPORTED; }
+static void surf_SetPrivateData(void) {
+  sab_unimplemented("IDirectDrawSurface7::SetPrivateData");
+  g_eax = SAB_DDERR_UNSUPPORTED;
+}
 
 static void surf_GetPrivateData(void) {
   uint32_t size = ARG(3);
   if (size) sab_wr32(size, 0);
+  sab_unimplemented("IDirectDrawSurface7::GetPrivateData");
   g_eax = SAB_DDERR_UNSUPPORTED;
 }
 
