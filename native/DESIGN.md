@@ -49,7 +49,7 @@ Read this whole file before writing code. `runtime/include/sab/guest.h` and
 | `runtime/ddraw/` | ddraw | DirectDraw 7, surfaces, GL context, presentation (`gfx.h` surface API) |
 | `runtime/d3d/` | d3d | Direct3D 7 device on OpenGL 3.3 core |
 | `runtime/dsound/` | dsound | DirectSound on SDL3 audio |
-| `runtime/video/` | video | WINMM `mciSendCommandA` AVI playback: AVI parser, Cinepak decoder, PCM audio |
+| `runtime/video/` | video | AVI parser, Cinepak decoder, audio decoding; DirectShow `AMMultiMediaStream` for cutscenes; WINMM `mciSendCommandA` for CD audio |
 | `runtime/dinput/` | dinput | DirectInput 7 keyboard, mouse and joystick on SDL3 |
 
 ## The game binary
@@ -64,7 +64,8 @@ Read this whole file before writing code. `runtime/include/sab/guest.h` and
 | Threads | single-threaded: no `CreateThread` import |
 | Imports | 151 functions, listed in `native/imports.txt` (DSOUND ordinal 1 is `DirectSoundCreate`) |
 | Dynamic loads | `LoadLibraryA` + `GetProcAddress` (answered from the export registry) |
-| Video | AVI (Cinepak) through `mciSendCommandA` |
+| Video | AVI (Cinepak) cutscenes through DirectShow: one `CoCreateInstance(CLSID_AMMultiMediaStream)` at VA `0x49537D`; on failure the game abandons that playback |
+| CD audio | `mciSendCommandA` at VAs `0x5302C5`–`0x53034C` opens device type `cdaudio` (Red Book music tracks): MCI_OPEN, MCI_PLAY, MCI_STOP, MCI_CLOSE |
 | Text | GDI: `CreateFontA`, `TextOutW`, `GetTextExtentPoint32W` into a `CreateDIBSection` |
 
 A clean copy of the game for local testing is at
