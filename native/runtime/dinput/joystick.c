@@ -151,15 +151,16 @@ void sab_joy_build_state(const struct sab_pad_state* pad,
 static bool ensure_gamepad_subsystem(void) {
   if (g_input.gamepad_init_done) return g_input.gamepad_available;
   g_input.gamepad_init_done = true;
+
+  /* The game has the only window and never wants pad input muted while it
+   * is unfocused; the hint must be set before the subsystem starts. */
+  SDL_SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
   if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
     sab_log("dinput: SDL gamepad subsystem unavailable: %s", SDL_GetError());
     g_input.gamepad_available = false;
     return false;
   }
   g_input.gamepad_available = true;
-  /* The game has the only window and never wants pad input muted while it
-   * is unfocused. */
-  SDL_SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
   return true;
 }
 
