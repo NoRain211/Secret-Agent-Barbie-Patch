@@ -35,3 +35,37 @@ if(SAB_GEN_DIR)
 else()
   target_sources(secret-agent-barbie PRIVATE src/stub_func_table.c)
 endif()
+
+# ── Tests ─────────────────────────────────────────────────────────────────
+function(core_test name)
+  add_executable(${name} tests/${name}.c tests/test_common.c tests/test_stub.c)
+  target_link_libraries(${name} PRIVATE sab_core)
+  add_test(NAME ${name} COMMAND ${name})
+  set_tests_properties(${name} PROPERTIES
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+endfunction()
+
+core_test(memory_test)
+core_test(heap_test)
+core_test(registry_test)
+core_test(pe_image_test)
+core_test(pe_mingw_test)
+set_tests_properties(pe_mingw_test PROPERTIES SKIP_RETURN_CODE 77)
+
+add_executable(call_test tests/call_test.c tests/test_common.c)
+target_link_libraries(call_test PRIVATE sab_core)
+add_test(NAME call_test COMMAND call_test)
+set_tests_properties(call_test PROPERTIES
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+
+add_executable(seh_test tests/seh_test.c tests/test_common.c)
+target_link_libraries(seh_test PRIVATE sab_core)
+add_test(NAME seh_test COMMAND seh_test)
+set_tests_properties(seh_test PROPERTIES
+  ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+
+add_test(NAME core_stub_smoke
+  COMMAND ${CMAKE_COMMAND}
+          -DEXE=$<TARGET_FILE:secret-agent-barbie>
+          -DGAME_DIR=${CMAKE_CURRENT_BINARY_DIR}/smoke-game
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/main_exit_test.cmake)
