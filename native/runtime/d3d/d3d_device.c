@@ -253,10 +253,12 @@ static void enum_texture_formats(uint32_t callback, uint32_t context) {
   } entries[] = {
       {DDPF_RGB | DDPF_ALPHAPIXELS, 16, 0x7C00u, 0x03E0u, 0x001Fu, 0x8000u},
       {DDPF_RGB, 16, 0xF800u, 0x07E0u, 0x001Fu, 0},
+      {DDPF_RGB, 16, 0x7C00u, 0x03E0u, 0x001Fu, 0},
       {DDPF_RGB | DDPF_ALPHAPIXELS, 16, 0x0F00u, 0x00F0u, 0x000Fu, 0xF000u},
       {DDPF_RGB | DDPF_ALPHAPIXELS, 32, 0x00FF0000u, 0x0000FF00u,
        0x000000FFu, 0xFF000000u},
       {DDPF_RGB, 32, 0x00FF0000u, 0x0000FF00u, 0x000000FFu, 0},
+      {DDPF_PALETTEINDEXED8, 8, 0, 0, 0, 0},
   };
   for (size_t i = 0; i < sizeof(entries) / sizeof(entries[0]); ++i) {
     memset(&pf, 0, sizeof(pf));

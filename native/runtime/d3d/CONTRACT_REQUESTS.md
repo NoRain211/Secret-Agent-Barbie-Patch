@@ -96,10 +96,12 @@ after a draw; ddraw's presentation path should set whatever state it needs.
 
 CreateDevice accepts any non-depth surface. ddraw must provide GL color
 attachments for `SAB_FMT_RGB565`, `XRGB1555`, `ARGB1555`, `ARGB4444`,
-`XRGB8888` and `ARGB8888` (the formats we enumerate as textures) and a
-depth/stencil attachment for `Z16` and `Z24S8` (the formats we enumerate as
-z-buffers). `SAB_FMT_PAL8` textures are enumerated only if ddraw can upload
-them to RGBA; currently we do not enumerate paletted formats.
+`XRGB8888` and `ARGB8888` and a depth/stencil attachment for `Z16` and
+`Z24S8`. We also enumerate an 8-bit paletted texture format
+(`DDPF_PALETTEINDEXED8`); ddraw must apply the surface's palette when
+uploading `SAB_FMT_PAL8` textures. If palette uploads are not implemented
+yet, remove that enumeration entry from `enum_texture_formats` until they
+are.
 
 ## 7. Optional: shared device/context notification
 
