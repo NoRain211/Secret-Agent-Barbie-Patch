@@ -27,7 +27,7 @@
 #define DS_MAX_BUFFERS 256
 #define DS_PRIMARY_BYTES 65536u
 #define DS_MAX_NOTIFY 8
-#define DS_MAX_SEEK_LEAD 0.015 /* write cursor leads the play cursor by 15 ms */
+#define DS_WRITE_CURSOR_LEAD 0.015 /* the write cursor leads the play cursor by 15 ms */
 #define DS_CALLBACK_FRAMES 2048
 
 struct ds_data {
@@ -933,22 +933,17 @@ static void buffer_get_current_position(void) {
     pos = b->pos;
     if (!b->playing) {
       /* A stopped buffer reports both cursors where it stopped. */
-      play_pos = pos;
       write_bytes = ((uint32_t)pos * b->block_align) % total_bytes;
       play_bytes = write_bytes;
     } else {
-      lead = DS_MAX_SEEK_LEAD * buf_effective_rate(b);
+      /* The play cursor is where the mixer has consumed up to; the write
+       * cursor leads it by the mix-ahead margin, so a streaming game can
+       * write at the write cursor without racing the audio thread. */
+      lead = DS_WRITE_CURSOR_LEAD * buf_effective_rate(b);
       if (lead > (double)total * 0.5) lead = (double)total * 0.5;
-      play_pos = pos - lead;
-      if (play_pos < 0.0) {
-        if (b->looping) {
-          play_pos = fmod(play_pos, (double)total) + (double)total;
-        } else {
-          play_pos = 0.0;
-        }
-      }
+      play_pos = pos;
       play_bytes = ((uint32_t)play_pos * b->block_align) % total_bytes;
-      write_bytes = ((uint32_t)pos * b->block_align) % total_bytes;
+      write_bytes = ((uint32_t)(pos + lead) * b->block_align) % total_bytes;
     }
   }
   ds_unlock();
@@ -1068,7 +1063,17 @@ static void buffer_lock(void) {
     bytes = total;
   } else if (flags & DSBLOCK_FROMWRITECURSOR) {
     uint32_t frames = buf_frames(b);
-    offset = frames ? (((uint32_t)b->pos * b->block_align) % (frames * b->block_align)) : 0;
+    if (frames != 0) {
+      double write_pos = b->pos;
+      if (b->playing) {
+        double lead = DS_WRITE_CURSOR_LEAD * buf_effective_rate(b);
+        if (lead > (double)frames * 0.5) lead = (double)frames * 0.5;
+        write_pos += lead;
+      }
+      offset = ((uint32_t)write_pos * b->block_align) % (frames * b->block_align);
+    } else {
+      offset = 0;
+    }
     if (bytes == 0) bytes = total - offset;
   }
 
