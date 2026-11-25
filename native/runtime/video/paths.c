@@ -207,6 +207,16 @@ bool video_resolve_path(const char* raw, char* out, size_t cap) {
   if (last_video && try_under_base(base, last_video, out, cap)) return true;
   const char* slash = strrchr(norm, '/');
   if (slash && try_under_base(base, slash + 1, out, cap)) return true;
+
+  /* Script data sometimes stores the stem without an extension. */
+  const char* base_name = slash ? slash + 1 : norm;
+  if (!strchr(base_name, '.')) {
+    char with_ext[2100];
+    if (snprintf(with_ext, sizeof(with_ext), "%s.avi", norm) <
+        (int)sizeof(with_ext)) {
+      if (try_under_base(base, with_ext, out, cap)) return true;
+    }
+  }
   return false;
 }
 

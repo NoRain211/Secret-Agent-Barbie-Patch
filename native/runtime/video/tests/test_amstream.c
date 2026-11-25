@@ -247,6 +247,12 @@ int main(void) {
   uint32_t wide_name = put_wide("d:\\secretagent\\video\\CLIP.AVI");
   SAB_CHECK(vcall(stream, IAMMMS_OPEN_FILE, 2, wide_name, 0) == S_OK_);
 
+  /* A stem without an extension falls back to <name>.avi in Video/. */
+  uint32_t wide_noext = put_wide("d:\\secretagent\\video\\CLIP");
+  SAB_CHECK(vcall(stream, IAMMMS_OPEN_FILE, 2, wide_noext, 0) == S_OK_);
+  uint32_t wide_bare = put_wide("clip");
+  SAB_CHECK(vcall(stream, IAMMMS_OPEN_FILE, 2, wide_bare, 0) == S_OK_);
+
   /* GetMediaStream returns the same video stream object. */
   uint32_t got = sab_guest_alloc(4, 4);
   SAB_CHECK(vcall(stream, IMMS_GET_MEDIA_STREAM, 2, purpose_v, got) == S_OK_);
