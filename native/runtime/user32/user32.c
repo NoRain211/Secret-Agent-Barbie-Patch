@@ -761,6 +761,41 @@ static void api_get_system_metrics(void) {
     case SM_CMONITORS:
       value = 1;
       break;
+    case SM_CXSMICON:
+    case SM_CYSMICON:
+    case SM_CXSMSIZE:
+    case SM_CYSMSIZE:
+      value = 16;
+      break;
+    case SM_CYSMCAPTION:
+      value = 17;
+      break;
+    case SM_CXMINIMIZED:
+      value = 160;
+      break;
+    case SM_CYMINIMIZED:
+      value = 28;
+      break;
+    case SM_CXMAXTRACK:
+    case SM_CXMAXIMIZED:
+      value = SAB_LOGICAL_WIDTH;
+      break;
+    case SM_CYMAXTRACK:
+    case SM_CYMAXIMIZED:
+      value = SAB_LOGICAL_HEIGHT;
+      break;
+    case SM_CXDRAG:
+    case SM_CYDRAG:
+      value = 4;
+      break;
+    case SM_CXMENUCHECK:
+    case SM_CYMENUCHECK:
+      value = 13;
+      break;
+    case SM_CXFOCUSBORDER:
+    case SM_CYFOCUSBORDER:
+      value = 1;
+      break;
     case SM_XVIRTUALSCREEN:
     case SM_YVIRTUALSCREEN:
       value = 0;
