@@ -37,7 +37,7 @@ int main(void) {
 
   char command[16384];
   snprintf(command, sizeof(command),
-           "i686-w64-mingw32-gcc -O0 -o '%s' '%s' -lkernel32 >/dev/null 2>&1",
+           "i686-w64-mingw32-gcc -O0 -o '%s' '%s' -Wl,--image-base,0x400000 -lkernel32 >/dev/null 2>&1",
            exe, source);
   CHECK(system(command) == 0);
 

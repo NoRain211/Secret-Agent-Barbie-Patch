@@ -109,6 +109,10 @@ int main(int argc, char** argv) {
   if (sab_recomp_entry_va == 0) {
     sab_fatal("the generated function table has no entry point");
   }
+  if (sab_core_entry_va() != sab_recomp_entry_va) {
+    sab_fatal("generated entry 0x%08x does not match the PE entry 0x%08x",
+              sab_recomp_entry_va, sab_core_entry_va());
+  }
   sab_log("dispatch: %zu recompiled functions", sab_recomp_func_count);
 
   sab_register_kernel32();

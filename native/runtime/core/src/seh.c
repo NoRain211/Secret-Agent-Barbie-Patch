@@ -209,6 +209,10 @@ _Noreturn void sab_seh_resume_frame(uint32_t registration_va) {
     sab_fatal("seh: handler frame 0x%08x has no continuation address",
               registration_va);
   }
+  if (esp < SAB_STACK_BASE || esp > SAB_STACK_TOP) {
+    sab_fatal("seh: continuation stack 0x%08x for frame 0x%08x is outside the stack",
+              esp, registration_va);
+  }
   resume_at(registration_va, eip, esp, ebp);
 }
 
@@ -267,6 +271,8 @@ void sab_seh_raise(uint32_t record_va) {
     if (disposition == EXCEPTION_CONTINUE_EXECUTION) {
       sab_log("seh: code 0x%08x handled at frame 0x%08x (continue execution)",
               sab_rd32(record_va + EXCEPTION_RECORD_CODE), frame);
+      /* The handler chose not to transfer through the continuation slot. */
+      g_pending = false;
       --g_seh_depth;
       sab_guest_free(dc);
       sab_guest_free(ctx);
@@ -300,6 +306,7 @@ void sab_seh_unwind(uint32_t target_frame_va, uint32_t record_va) {
   if (g_mem == NULL) sab_fatal("seh: guest memory is not initialized");
   if (++g_seh_depth > 16) sab_fatal("seh: unwind nesting is too deep");
 
+  g_pending = false;
   uint32_t top_at_entry = sab_rd32(g_fs_base);
   uint32_t owned_record = 0;
   uint32_t original_flags = 0;
