@@ -687,7 +687,9 @@ const struct sab_core_import* sab_core_import_at(size_t index) {
 
 static void unimplemented_import_bridge(void) {
   const char* name = sab_core_current_host_fn_name();
-  sab_unimplemented(name ? name : "unknown import");
+  char what[256];
+  snprintf(what, sizeof(what), "import %s", name ? name : "<unknown>");
+  sab_unimplemented(what);
   g_eax = 0;
 }
 
