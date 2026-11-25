@@ -652,6 +652,27 @@ static void api_get_async_key_state(void) {
       down = true;
     }
   }
+  if (!down) {
+    /* Fall back to SDL's live state when no event has been pumped yet. */
+    int numkeys = 0;
+    const bool* keys = SDL_GetKeyboardState(&numkeys);
+    if (keys) {
+      uint8_t sc = vk_to_scancode(vk);
+      if (sc && sc < numkeys && keys[sc]) down = true;
+      if (vk == VK_SHIFT && ((SDL_SCANCODE_RSHIFT < numkeys && keys[SDL_SCANCODE_RSHIFT]) ||
+                             (SDL_SCANCODE_LSHIFT < numkeys && keys[SDL_SCANCODE_LSHIFT]))) {
+        down = true;
+      } else if (vk == VK_CONTROL &&
+                 ((SDL_SCANCODE_RCTRL < numkeys && keys[SDL_SCANCODE_RCTRL]) ||
+                  (SDL_SCANCODE_LCTRL < numkeys && keys[SDL_SCANCODE_LCTRL]))) {
+        down = true;
+      } else if (vk == VK_MENU &&
+                 ((SDL_SCANCODE_RALT < numkeys && keys[SDL_SCANCODE_RALT]) ||
+                  (SDL_SCANCODE_LALT < numkeys && keys[SDL_SCANCODE_LALT]))) {
+        down = true;
+      }
+    }
+  }
   uint32_t result = (down ? 0x8000u : 0u) | (pressed ? 1u : 0u);
   g_eax = result & 0xFFFF;
 }
