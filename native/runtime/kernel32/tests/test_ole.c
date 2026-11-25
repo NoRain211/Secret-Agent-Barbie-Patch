@@ -40,6 +40,8 @@ static void test_coinitialize(void) {
   SAB_CHECK(sab_test_call(ole32("CoInitialize"), 1, 0u) == S_FALSE);
   sab_test_call(ole32("CoUninitialize"), 0);
   sab_test_call(ole32("CoUninitialize"), 0);
+  SAB_CHECK(sab_test_call(ole32("CoInitialize"), 1, 0u) == S_OK);
+  sab_test_call(ole32("CoUninitialize"), 0);
 }
 
 static void test_cocreate(void) {

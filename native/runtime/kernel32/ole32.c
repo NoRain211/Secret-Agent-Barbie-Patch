@@ -86,20 +86,20 @@ static uint32_t dispatch_clsid(uint32_t rclsid, uint32_t pUnkOuter, uint32_t rii
   return REGDB_E_CLASSNOTREG;
 }
 
+static unsigned g_com_initialised;
+
 void k32_CoInitialize(void) {
-  static unsigned initialised;
-  if (initialised > 0) {
-    ++initialised;
+  if (g_com_initialised > 0) {
+    ++g_com_initialised;
     g_eax = S_FALSE;
     return;
   }
-  initialised = 1;
+  g_com_initialised = 1;
   g_eax = S_OK;
 }
 
 void k32_CoUninitialize(void) {
-  static unsigned initialised;
-  if (initialised > 0) --initialised;
+  if (g_com_initialised > 0) --g_com_initialised;
 }
 
 void k32_CoCreateInstance(void) {

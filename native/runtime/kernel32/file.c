@@ -947,6 +947,12 @@ void k32_CreateFileMappingA(void) {
   uint32_t protect = ARG(2);
   uint32_t max_high = ARG(3);
   uint32_t max_low = ARG(4);
+  uint32_t name_va = ARG(5);
+  if (name_va != 0) {
+    /* Single-process runtime: named mappings work, but are not shared with
+     * another CreateFileMappingA call using the same name. */
+    sab_unimplemented("CreateFileMappingA(named mapping sharing)");
+  }
   if (protect != PAGE_READONLY && protect != PAGE_READWRITE &&
       protect != PAGE_WRITECOPY && protect != PAGE_EXECUTE_READ &&
       protect != PAGE_EXECUTE_READWRITE) {
@@ -1080,8 +1086,9 @@ void k32_MapViewOfFile(void) {
     g_eax = 0;
     return;
   }
-  memset(SAB_G2H(base), 0, (size_t)bytes);
-  if (view_fd >= 0) {
+  if (view_fd < 0) {
+    memset(SAB_G2H(base), 0, (size_t)bytes);
+  } else {
     uint64_t done = 0;
     while (done < bytes) {
       ssize_t n = pread(view_fd, (uint8_t*)SAB_G2H(base) + done, (size_t)(bytes - done),
@@ -1096,6 +1103,9 @@ void k32_MapViewOfFile(void) {
       }
       if (n == 0) break;
       done += (uint64_t)n;
+    }
+    if (done < bytes) {
+      memset((uint8_t*)SAB_G2H(base) + done, 0, (size_t)(bytes - done));
     }
   }
   for (int i = 0; i < MAX_VIEWS; ++i) {

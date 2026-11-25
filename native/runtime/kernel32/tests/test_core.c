@@ -239,6 +239,13 @@ static void test_modules(void) {
                                  guest_str("Kernel32TestEntry"));
   SAB_CHECK(found != 0);
   SAB_CHECK(found == sab_lookup_export("KERNEL32.DLL", "Kernel32TestEntry", 0));
+
+  /* Ordinal lookup path. */
+  struct sab_export ordinal_export = {"DSOUND.DLL", NULL, 42, fake_proc, 0};
+  sab_register_exports(&ordinal_export, 1);
+  uint32_t ds = sab_test_call(k32("LoadLibraryA"), 1, guest_str("DSOUND.DLL"));
+  SAB_CHECK(ds != 0);
+  SAB_CHECK(sab_test_call(k32("GetProcAddress"), 2, ds, 42u) != 0);
 }
 
 static void test_format_message(void) {

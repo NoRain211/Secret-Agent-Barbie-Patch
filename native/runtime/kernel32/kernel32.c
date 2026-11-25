@@ -715,6 +715,9 @@ void k32_FormatMessageA(void) {
     snprintf(src, sizeof(src), "%s", msg);
     from_system = true;
   } else {
+    if (flags & FORMAT_MESSAGE_FROM_HMODULE) {
+      sab_unimplemented("FormatMessageA(FORMAT_MESSAGE_FROM_HMODULE)");
+    }
     k32_set_last_error(ERROR_INVALID_PARAMETER);
     g_eax = 0;
     return;
