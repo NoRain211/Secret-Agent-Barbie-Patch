@@ -35,3 +35,10 @@ dgVoodoo.conf
 *.suo
 Thumbs.db
 Desktop.ini
+
+# Native port: build trees and recompiled output (derived from game code)
+native/build*/
+native/gen/
+native/recomp/out/
+native/**/__pycache__/
+native/**/.venv/
