@@ -2,6 +2,11 @@
  * Barbie code.  This file is copied into the generated output directory as
  * `recomp_helpers.h`; it is not part of the runtime contract.
  *
+ * The register/flag model follows xboxrecomp's documented design (MIT
+ * License, Copyright (c) 2026 sp00nz); the x87 precision and integer-rounding
+ * helpers are adapted from its templates/runtime/recomp_types.h.  See
+ * THIRD_PARTY_NOTICES.md.
+ *
  * The conventions come from native/DESIGN.md and native/runtime/include/sab/
  * guest.h: x86 registers are the g_* globals, ebp is a local in each generated
  * function, guest memory is addressed by 32-bit VAs through MEM8/16/32, and

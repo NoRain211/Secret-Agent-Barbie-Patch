@@ -1,5 +1,10 @@
 """Function discovery and control-flow recovery.
 
+The strong/weak seed idea and the switch-table recovery are adapted from
+xboxrecomp's tools/recomp (MIT License, Copyright (c) 2026 sp00nz); this
+implementation is written against a PE32 image and the simpler guest model in
+native/DESIGN.md.
+
 The front end gives us every absolute dword that points into ``.text`` (the
 base-relocation table makes those discoverable, including vtables and
 hand-written function-pointer tables), plus direct call targets found while

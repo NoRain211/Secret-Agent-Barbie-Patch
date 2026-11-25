@@ -1,5 +1,11 @@
 """x86 -> C instruction lifter.
 
+The register model, flag handling, call/tail-call stack discipline and x87
+approach follow xboxrecomp's documented design (MIT License, Copyright (c)
+2026 sp00nz).  The implementation here is tailored to the guest.h contract and
+uses an explicit EFLAGS word instead of xboxrecomp's pattern-matched snapshots;
+the vendored disassembler is in `disasm.py`.
+
 The model follows native/DESIGN.md and the xboxrecomp register model:
 
 * ``eax``/``ecx``/``edx``/``ebx``/``esi``/``edi``/``esp`` are the ``g_*``
