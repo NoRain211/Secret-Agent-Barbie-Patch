@@ -40,6 +40,8 @@ We assume the following, which the test-only `tests/fake_gfx.c` implements:
 * A `sab_surface`'s CPU `pixels` are top-down: row 0 is the top row.
 * `sab_surface_upload` creates a GL texture whose texel row 0 is that same
   top row (i.e. `glTexImage2D` with the CPU rows in order).
+* `sab_surface_download` flips GL's bottom-up `glReadPixels` rows back into
+  the top-down CPU copy.
 * ddraw's presentation flips V when sampling that texture to the window.
 * `sab_surface_bind_render_target` binds an FBO and attaches
   `surface->attached_z` as the depth (and, for Z24S8, stencil) attachment.
