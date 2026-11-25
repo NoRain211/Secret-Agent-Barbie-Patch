@@ -71,6 +71,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="only print the final summary",
     )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="print per-pass discovery statistics",
+    )
     return parser
 
 
@@ -91,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
 
     print(image.describe())
 
-    analysis = Analysis(image)
+    analysis = Analysis(image, verbose=args.verbose)
     functions = analysis.run()
     stats = analysis.stats
     assert stats is not None

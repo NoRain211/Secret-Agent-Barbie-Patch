@@ -314,6 +314,31 @@ CHECK(ecx == 0x12345678u);
     )
 
 
+def test_fs_segment_relative_memory(tmp_path):
+    _run(
+        tmp_path,
+        """
+.globl test
+test:
+    mov eax, dword ptr fs:[0x2C]
+    mov dword ptr fs:[0x100], eax
+    mov ecx, dword ptr fs:[0]
+    mov dword ptr fs:[0x104], ecx
+    ret
+""",
+        """
+CHECK(eax == 0x12345678u);
+CHECK(ecx == 0xAABBCCDDu);
+CHECK(MEM32(0x10000 + 0x100) == 0x12345678u);
+CHECK(MEM32(0x10000 + 0x104) == 0xAABBCCDDu);
+""",
+        setup="""
+sab_wr32(0x10000 + 0x2C, 0x12345678u);
+sab_wr32(0x10000 + 0x000, 0xAABBCCDDu);
+""",
+    )
+
+
 def test_setcc_cmovcc(tmp_path):
     _run(
         tmp_path,

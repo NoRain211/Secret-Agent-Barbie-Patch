@@ -209,6 +209,13 @@ class Analysis:
                 and new_strong == strong
                 and new_table_ranges == table_ranges
             )
+            if self.verbose:
+                print(
+                    f"  pass {pass_no + 1}: seeds {len(new_seeds)} "
+                    f"(strong {len(new_strong)}), functions {len(functions)}, "
+                    f"call targets {len(calls)}, tables {len(new_table_ranges)}"
+                    + (" [stable]" if stable else "")
+                )
             seeds, strong, table_ranges = new_seeds, new_strong, new_table_ranges
             self.discovered_calls = calls
             self._pass = pass_no + 1
