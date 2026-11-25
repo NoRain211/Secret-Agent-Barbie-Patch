@@ -58,3 +58,7 @@ The native Linux runtime (`native/`) uses the following:
   License (the file also offers a public-domain dedication). The full license
   text is at the end of that file. No font files are distributed; system fonts
   are loaded at runtime.
+- [xboxrecomp](https://github.com/NoRain211/xboxrecomp), copyright (c) 2026
+  sp00nz, used under the MIT License: `native/recomp/disasm.py` is vendored
+  from it, and the recompiler's register, flag and x87 model is adapted from
+  its design (credited in the source files).
