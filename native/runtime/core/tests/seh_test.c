@@ -148,6 +148,42 @@ static void seh_resume_body(void) {
   g_resume_stage = 3; /* only reached if the handler failed to resume */
 }
 
+/* A C++ catch continuation: the registration is an EH node whose +0x18 bytes
+ * are ordinary locals of the frame, and the jump supplies esp/ebp itself. */
+static uint32_t g_cxx_va;
+static int g_cxx_stage;
+
+static void handler_cxx(void) {
+  if ((sab_rd32(ARG(0) + 0x04) & 2u) != 0) {
+    g_eax = 1;
+    return;
+  }
+  uint32_t frame = ARG(1);
+  sab_wr32(frame + 0x18, 0x5A5A5A5Au); /* a guest local that must survive */
+  sab_seh_resume_to(frame, 0x00401300u, 0x017FD000u, frame + 0xCu);
+}
+
+static void seh_cxx_body(void) {
+  struct sab_seh_host_frame hf;
+  uint32_t prev = sab_rd32(g_fs_base);
+  uint32_t frame = install_frame(g_cxx_va, prev);
+  sab_wr32(g_fs_base, frame);
+  if (SAB_SEH_TRY(hf, 0x00401000u)) {
+    CHECK(sab_seh_resume_eip() == 0x00401300u);
+    CHECK(sab_seh_resume_esp() == 0x017FD000u);
+    CHECK(sab_seh_resume_ebp() == frame + 0xCu);
+    CHECK(sab_rd32(frame + 0x18) == 0x5A5A5A5Au);
+    g_cxx_stage = 2;
+    sab_seh_host_leave(&hf);
+    sab_wr32(g_fs_base, prev);
+    return;
+  }
+  sab_seh_host_bind(&hf);
+  g_cxx_stage = 1;
+  sab_seh_raise(make_record(0xE06D7363u, 0x00401234u));
+  g_cxx_stage = 3;
+}
+
 static void unhandled_child(void) {
   sab_wr32(g_fs_base, 0xFFFFFFFFu);
   uint32_t rec = make_record(0xC0000005u, 0x00401234u);
@@ -184,6 +220,7 @@ int main(void) {
   g_unwind_va = sab_register_host_fn("unwind", handler_unwind, 16);
   g_resume_va = sab_register_host_fn("resume", handler_resume, 16);
   g_msvc_handler_va = sab_register_host_fn("msvc_handler", handler_like_msvc, 16);
+  g_cxx_va = sab_register_host_fn("cxx_handler", handler_cxx, 16);
 
   /* Continue-search reaches the next frame and the second handler stops the
    * search with ExceptionContinueExecution. */
@@ -232,6 +269,10 @@ int main(void) {
   g_pending_stage = 0;
   seh_pending_body();
   CHECK(g_pending_stage == 2);
+
+  g_cxx_stage = 0;
+  seh_cxx_body();
+  CHECK(g_cxx_stage == 2);
 
   /* Unhandled exception terminates with the exception code in the low byte. */
   pid_t pid = fork();

@@ -159,6 +159,7 @@ def main(argv: list[str] | None = None) -> int:
         print()
         include_dirs = [
             str(_repo_root() / "native" / "runtime" / "include"),
+            str(_repo_root() / "native" / "runtime" / "core" / "include"),
             emitted.output_dir,
         ]
         sources = [str(Path(emitted.output_dir) / name) for name in emitted.files]

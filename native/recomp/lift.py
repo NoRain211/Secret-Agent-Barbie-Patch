@@ -24,6 +24,8 @@ The model follows native/DESIGN.md and the xboxrecomp register model:
 
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -111,6 +113,10 @@ HOST_REPLACEMENTS: dict[bytes, str] = {
     # push ebp; mov ebp,esp; push edi; push esi; mov esi,[ebp+0C];
     # mov ecx,[ebp+10]; mov edi,[ebp+08]
     bytes.fromhex("558bec57568b750c8b4d108b7d08"): "sab_rc_host_memmove",
+    # _JumpToContinuation(target, pRN): push ebp; mov ebp,esp; ... mov
+    # esp,[ebx-4]; mov ebp,[ebp-4]; jmp eax
+    bytes.fromhex("558bec515356578b450c83c00c8945fc648b1d000000008b0364a3"
+                  "000000008b45088b5d0c8b63fc8b6dfcffe0"): "sab_rc_cxx_jump_to_continuation",
 }
 
 
@@ -158,6 +164,11 @@ class Lifter:
         ctx.lines.append("    uint32_t fl = 0x202u; /* IF | reserved */")
         ctx.lines.append("    (void)ebp;")
         ctx.lines.append("    (void)fl;")
+        # A function that owns C++ catch continuations gets a host setjmp: the
+        # CRT jumps into the middle of it, which C can only do by re-entering
+        # at a label.
+        owner = bool(cfg.resume_targets)
+        seh_insert_at = len(ctx.lines)
 
         # Labels are addresses that some local branch names.
         label_targets = set(cfg.leaders)
@@ -178,6 +189,24 @@ class Lifter:
                     and insn.end_address in cfg.instructions):
                 label_targets.add(insn.end_address)
 
+        if owner:
+            cases = [f"        case 0x{a:08X}u: goto loc_{a:08X};"
+                     for a in sorted(label_targets) if a in cfg.instructions]
+            ctx.lines[seh_insert_at:seh_insert_at] = [
+                "    struct sab_seh_host_frame _seh;",
+                f"    if (SAB_SEH_TRY(_seh, 0x{start:08X}u)) {{",
+                "        esp = sab_seh_resume_esp();",
+                "        ebp = sab_seh_resume_ebp();",
+                "        g_seh_ebp = ebp;",
+                "        sab_rc_ebp = ebp;",
+                "        switch (sab_seh_resume_eip()) {",
+                *cases,
+                "        default:",
+                '            sab_fatal("SEH resume to unknown EIP 0x%08x", sab_seh_resume_eip());',
+                "        }",
+                "    }",
+            ]
+
         for address in addresses:
             insn = cfg.instructions[address]
             if address in label_targets:
@@ -189,11 +218,18 @@ class Lifter:
                 ctx.unsupported.append(message)
                 ctx.warnings.append("lifter exception: " + message)
                 body = [f'sab_unimplemented("lifter exception: {message}");']
+            if owner:
+                body = [re.sub(r"\breturn;", "SAB_SEH_RET(_seh);", line) for line in body]
+                if insn.mnemonic == "call" and insn.call_target in self.seh_prologs:
+                    # The prolog just installed the registration at fs:[0].
+                    body.append("sab_seh_host_bind(&_seh);")
             if body:
                 ctx.lines.extend("    " + line for line in body)
             if self._continues(insn) and insn.end_address != next_address[address]:
-                ctx.lines.extend("    " + line
-                                 for line in self._fall_through(insn.end_address, start, ctx))
+                tail = self._fall_through(insn.end_address, start, ctx)
+                if owner:
+                    tail = [re.sub(r"\breturn;", "SAB_SEH_RET(_seh);", line) for line in tail]
+                ctx.lines.extend("    " + line for line in tail)
         ctx.lines.append("}")
 
         text = "\n".join(ctx.lines) + "\n"

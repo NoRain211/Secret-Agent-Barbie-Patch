@@ -175,8 +175,8 @@ static struct sab_seh_host_frame* find_host_frame(uint32_t eip, uint32_t esp,
   return NULL;
 }
 
-static _Noreturn void resume_at(uint32_t registration, uint32_t eip, uint32_t esp,
-                                uint32_t ebp) {
+static _Noreturn void transfer_to_frame(uint32_t registration, uint32_t eip,
+                                        uint32_t esp, uint32_t ebp) {
   if (eip == 0) {
     sab_fatal("seh: continuation for frame 0x%08x has a null EIP", registration);
   }
@@ -190,6 +190,16 @@ static _Noreturn void resume_at(uint32_t registration, uint32_t eip, uint32_t es
   }
   /* C frames inner to the resumed function are gone. */
   g_host_top = hf;
+  g_resume_eip = eip;
+  g_resume_esp = esp;
+  g_resume_ebp = ebp;
+  g_pending = false;
+  g_seh_depth = 0;
+  longjmp(hf->jb, 1);
+}
+
+static _Noreturn void resume_at(uint32_t registration, uint32_t eip, uint32_t esp,
+                                uint32_t ebp) {
   if (registration != 0 && frame_plausible(registration)) {
     /* The continuation is single-use; a later normal unwind must not mistake
      * these stale fields for a new transfer. */
@@ -197,12 +207,14 @@ static _Noreturn void resume_at(uint32_t registration, uint32_t eip, uint32_t es
     sab_wr32(registration + REG_SAVED_ESP, 0);
     sab_wr32(registration + REG_SAVED_EBP, 0);
   }
-  g_resume_eip = eip;
-  g_resume_esp = esp;
-  g_resume_ebp = ebp;
-  g_pending = false;
-  g_seh_depth = 0;
-  longjmp(hf->jb, 1);
+  transfer_to_frame(registration, eip, esp, ebp);
+}
+
+/* C++ catch continuations: the registration is a C++ EH node, whose +0x18..
+ * bytes are ordinary locals of the frame, so nothing is cleared. */
+_Noreturn void sab_seh_resume_to(uint32_t registration_va, uint32_t eip, uint32_t esp,
+                                 uint32_t ebp) {
+  transfer_to_frame(registration_va, eip, esp, ebp);
 }
 
 _Noreturn void sab_seh_resume_frame(uint32_t registration_va) {

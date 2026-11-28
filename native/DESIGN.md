@@ -90,6 +90,13 @@ your report).
 
 - Registers are globals `g_eax … g_esp`; `ebp` is a local in each generated
   function; `g_seh_ebp` bridges `__SEH_prolog`.
+- C++ `catch`: MSVC compiles a catch block as a funclet ending `mov eax,
+  <resume>; ret`, and the CRT's `_JumpToContinuation` then jumps to `<resume>`
+  inside the function that holds the `try`. The recompiler makes each resume
+  address a label of its owner (not a function), gives the owner a host
+  `setjmp` (`SAB_SEH_TRY`) with a switch over its labels, binds it after the
+  `__EH_prolog` call and leaves it at every return, and replaces
+  `_JumpToContinuation` with a host routine that calls `sab_seh_resume_to`.
 - Guest memory is a 4 GiB `mmap` reservation (`PROT_NONE`), with regions
   committed as needed. A guest pointer is a `uint32_t` VA; host code converts
   with `SAB_PTR`/`SAB_G2H` and `SAB_H2G`.

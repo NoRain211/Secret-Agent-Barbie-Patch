@@ -29,6 +29,7 @@
 #include <string.h>
 
 #include "sab/guest.h"
+#include "sab_core.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -72,6 +73,23 @@ static inline void sab_rc_host_memmove(void) {
   g_eax = dst;
   g_esp += 4u;
 }
+
+/* MSVC 6 _JumpToContinuation(target, pRN) (cdecl): unlinks the top exception
+ * registration, switches to the frame that owns pRN and jumps to `target`.
+ * A recompiled C function cannot be entered mid-body, so the owning frame's
+ * host setjmp takes the jump (see sab_seh_resume_to). */
+static inline _Noreturn void sab_rc_cxx_jump_to_continuation(void) {
+  uint32_t target = sab_rd32(g_esp + 4u);
+  uint32_t registration = sab_rd32(g_esp + 8u);
+  sab_wr32(g_fs_base, sab_rd32(sab_rd32(g_fs_base)));
+  g_eax = target;
+  g_ebx = registration;
+  sab_seh_resume_to(registration, target, sab_rd32(registration - 4u), registration + 0xCu);
+}
+
+/* A function that owns a C++ catch continuation leaves its host frame here
+ * instead of a plain return. */
+#define SAB_SEH_RET(hf) do { sab_seh_host_leave(&(hf)); return; } while (0)
 
 #define SAB_RC_PUSH_IMM(v) sab_push((uint32_t)(int32_t)(int8_t)(uint8_t)(v))
 

@@ -25,6 +25,7 @@ from native.recomp.lift import Lifter
 REPO_ROOT = Path(__file__).resolve().parents[3]
 HEADER_DIR = REPO_ROOT / "native" / "recomp"
 RUNTIME_INCLUDE = REPO_ROOT / "native" / "runtime" / "include"
+CORE_INCLUDE = REPO_ROOT / "native" / "runtime" / "core" / "include"
 
 CC = shutil.which("gcc")
 MINGW_CC = shutil.which("i686-w64-mingw32-gcc")
@@ -300,6 +301,8 @@ def compile_and_run(
         str(HEADER_DIR),
         "-I",
         str(RUNTIME_INCLUDE),
+        "-I",
+        str(CORE_INCLUDE),
         str(source),
         "-o",
         str(binary),

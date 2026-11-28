@@ -163,7 +163,8 @@ def test_generated_sources_compile(analysis, tmp_path):
     sources = [str(path) for path in sorted(out.glob("*.c"))]
     compiled = verify_compile(
         sources,
-        [str(ROOT / "native" / "runtime" / "include"), str(out)],
+        [str(ROOT / "native" / "runtime" / "include"),
+         str(ROOT / "native" / "runtime" / "core" / "include"), str(out)],
         jobs=4,
     )
     assert compiled.failed == [], compiled.failed
@@ -247,6 +248,8 @@ int main(void) {
         "-O0",
         "-I",
         str(ROOT / "native" / "runtime" / "include"),
+        "-I",
+        str(ROOT / "native" / "runtime" / "core" / "include"),
         "-I",
         str(out),
         str(main_path),

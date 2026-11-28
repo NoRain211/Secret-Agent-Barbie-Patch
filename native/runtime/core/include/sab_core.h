@@ -205,6 +205,10 @@ uint32_t sab_seh_resume_ebp(void);
 /* Restores eip/esp/ebp from the guest registration and resumes the C frame
  * that owns them.  Never returns. */
 _Noreturn void sab_seh_resume_frame(uint32_t registration_va);
+/* Resumes the C frame that owns the guest registration (a C++ catch
+ * continuation, jumped to by the CRT's _JumpToContinuation).  Never returns. */
+_Noreturn void sab_seh_resume_to(uint32_t registration_va, uint32_t eip, uint32_t esp,
+                                 uint32_t ebp);
 /* Resumes a pending continuation installed by sab_seh_unwind(). */
 _Noreturn void sab_seh_resume_pending(void);
 bool sab_seh_resume_is_pending(void);

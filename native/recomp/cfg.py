@@ -31,6 +31,8 @@ Two properties matter:
 
 from __future__ import annotations
 
+from bisect import bisect_left
+
 from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
@@ -83,6 +85,9 @@ class FunctionCFG:
     tail_targets: set[int] = field(default_factory=set)
     bad_addresses: set[int] = field(default_factory=set)
     indirect_jumps: set[int] = field(default_factory=set)
+    #: C++ catch continuations that resume inside this function.  They are
+    #: labels here, entered by the host setjmp when the CRT jumps to them.
+    resume_targets: set[int] = field(default_factory=set)
 
     @property
     def end(self) -> int:
@@ -166,6 +171,9 @@ class Analysis:
         self.functions: dict[int, FunctionCFG] = {}
         self.dropped_seeds: set[int] = set()
         self.stats: Optional[AnalysisStats] = None
+        # catch continuation VA -> function that owns it
+        self.resume_owner: dict[int, int] = {}
+        self._resume_by_owner: dict[int, set[int]] = {}
 
     # ── public API ──────────────────────────────────────────────────────
     def run(self) -> dict[int, FunctionCFG]:
@@ -184,6 +192,8 @@ class Analysis:
                 ranges.update(cfg.table_ranges)
                 data_refs |= cfg.data_refs
             calls = {c for c in calls if self.image.is_text(c)}
+            resume = self._find_resume_targets(functions, calls)
+            merged = {c for c in resume if c not in calls and c not in self.discovered_tails}
 
             new_strong = set(strong) | calls | {
                 t for t in self.discovered_tails if self.image.is_text(t)
@@ -219,18 +229,19 @@ class Analysis:
                 d for d in data_refs
                 if d != self.entry_va and d not in calls and d not in self.discovered_tails
             }
-            new_strong -= not_entries
+            new_strong -= not_entries | merged
             new_seeds = {
                 s
                 for s in new_seeds
                 if self.image.is_text(s) and not self._in_ranges(s, new_table_ranges)
-                and s not in not_entries
+                and s not in not_entries and s not in merged
             } | new_strong
 
             stable = (
                 new_seeds == seeds
                 and new_strong == strong
                 and new_table_ranges == table_ranges
+                and resume == self.resume_owner
             )
             if self.verbose:
                 print(
@@ -240,6 +251,7 @@ class Analysis:
                     + (" [stable]" if stable else "")
                 )
             seeds, strong, table_ranges = new_seeds, new_strong, new_table_ranges
+            self._set_resume_owner(resume)
             self.discovered_calls = calls
             self._pass = pass_no + 1
             if stable:
@@ -349,6 +361,10 @@ class Analysis:
         # (address, forced-local).  Jump-table arms and local branch targets
         # are forced: a weak seed at that address is a label, not a function.
         work: list[tuple[int, bool]] = [(start, True)]
+        for target in self._resume_by_owner.get(start, ()):
+            cfg.resume_targets.add(target)
+            cfg.leaders.add(target)
+            work.append((target, True))
         seen: set[int] = set()
 
         while work:
@@ -613,6 +629,59 @@ class Analysis:
                     and src.mem_size == 1 and (src.mem_base or src.mem_index)):
                 return True
         return False
+
+    # ── C++ catch continuations ─────────────────────────────────────────
+    def _set_resume_owner(self, resume: dict[int, int]) -> None:
+        self.resume_owner = resume
+        by_owner: dict[int, set[int]] = {}
+        for target, owner in resume.items():
+            by_owner.setdefault(owner, set()).add(target)
+        self._resume_by_owner = by_owner
+
+    def _find_resume_targets(
+        self, functions: dict[int, FunctionCFG], calls: set[int]
+    ) -> dict[int, int]:
+        """Map each C++ catch continuation to the function that owns it.
+
+        MSVC compiles a catch block as a funclet that ends `mov eax, <resume>;
+        ret`; the CRT then jumps to that address inside the function that holds
+        the try.  The funclet is only reachable through the exception tables
+        in data, and the resume address is only ever loaded as an immediate, so
+        it would otherwise be taken for a function of its own.  The owner is
+        the nearest ordinary function before the funclet.
+        """
+        funclets: dict[int, int] = {}  # resume VA -> funclet start
+        for start, cfg in functions.items():
+            if start not in self.external_refs or start in calls:
+                continue
+            by_end = {i.end_address: i for i in cfg.instructions.values()}
+            for address, insn in cfg.instructions.items():
+                if insn.mnemonic != "ret" or insn.operands:
+                    continue
+                prev = by_end.get(address)
+                if (prev is None or prev.mnemonic != "mov" or len(prev.operands) != 2
+                        or prev.operands[0].type != "reg" or prev.operands[0].reg != "eax"
+                        or prev.operands[1].type != "imm"):
+                    continue
+                target = (prev.operands[1].imm or 0) & 0xFFFFFFFF
+                if self.image.is_text(target) and target > start:
+                    funclets.setdefault(target, start)
+
+        funclet_starts = set(funclets.values())
+        ordinary = sorted(s for s in functions if s not in funclet_starts and s not in funclets)
+        resume: dict[int, int] = {}
+        for target, funclet in funclets.items():
+            index = bisect_left(ordinary, funclet)
+            if index == 0:
+                continue
+            owner = ordinary[index - 1]
+            # Another ordinary function between the owner and the resume
+            # address means the owner does not extend that far.
+            following = ordinary[index] if index < len(ordinary) else None
+            if target - owner >= MAX_FUNCTION_BYTES or (following is not None and following <= target):
+                continue
+            resume[target] = owner
+        return resume
 
     # ── reporting ───────────────────────────────────────────────────────
     def _make_stats(self, functions: dict[int, FunctionCFG]) -> AnalysisStats:
