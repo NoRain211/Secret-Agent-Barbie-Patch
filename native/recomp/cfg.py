@@ -582,7 +582,12 @@ class Analysis:
                 entries = shifted
                 entry_ranges = shifted_ranges
 
-        if len(entries) < MIN_JUMP_TABLE_ENTRIES:
+        min_entries = MIN_JUMP_TABLE_ENTRIES
+        if self._has_byte_index_load(insn, cfg):
+            # Two-level switch: the byte table maps each case to one of a few
+            # arms, so the arm table can legitimately have two entries.
+            min_entries = 2
+        if len(entries) < min_entries:
             return []
         # A table whose entries all point at one place is a coincidence.
         if len(set(entries)) < 2:
@@ -594,6 +599,20 @@ class Analysis:
             cfg.leaders.add(arm)
         cfg.jump_tables[table_va] = entries
         return entries
+
+    @staticmethod
+    def _has_byte_index_load(insn: Instruction, cfg: FunctionCFG) -> bool:
+        """True when a byte is loaded through a register-addressed table just
+        before `insn` (`mov cl, [eax + idx]; jmp [ecx*4 + table]`)."""
+        for address in range(insn.address - 1, insn.address - 32, -1):
+            prev = cfg.instructions.get(address)
+            if prev is None or len(prev.operands) < 2:
+                continue
+            dst, src = prev.operands[0], prev.operands[1]
+            if (prev.mnemonic in ("mov", "movzx") and dst.type == "reg" and src.type == "mem"
+                    and src.mem_size == 1 and (src.mem_base or src.mem_index)):
+                return True
+        return False
 
     # ── reporting ───────────────────────────────────────────────────────
     def _make_stats(self, functions: dict[int, FunctionCFG]) -> AnalysisStats:
