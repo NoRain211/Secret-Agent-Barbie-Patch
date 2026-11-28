@@ -104,6 +104,32 @@ static int sdl_button_to_di(uint8_t button) {
   }
 }
 
+/* The window is scaled up from the game's logical display mode, so SDL's
+ * window-pixel deltas are converted to game pixels. The remainder is carried
+ * so slow movement is not lost to rounding. */
+__attribute__((weak)) void sab_gfx_display_mode(uint32_t* w, uint32_t* h, uint32_t* bpp) {
+  *w = *h = *bpp = 0;
+}
+
+static void add_scaled_motion(float xrel, float yrel, uint32_t now) {
+  static float rx, ry;
+  uint32_t lw, lh, bpp;
+  int ww = 0, wh = 0;
+  sab_gfx_display_mode(&lw, &lh, &bpp);
+  SDL_Window* window = sab_main_window();
+  if (window != NULL) SDL_GetWindowSize(window, &ww, &wh);
+  if (lw != 0 && lh != 0 && ww > 0 && wh > 0) {
+    xrel *= (float)lw / (float)ww;
+    yrel *= (float)lh / (float)wh;
+  }
+  rx += xrel;
+  ry += yrel;
+  int32_t dx = (int32_t)rx, dy = (int32_t)ry;
+  rx -= (float)dx;
+  ry -= (float)dy;
+  sab_mouse_add_motion(dx, dy, now);
+}
+
 void sab_input_handle_event(const SDL_Event* event) {
   if (event == NULL) return;
   sab_input_global_init();
@@ -120,8 +146,7 @@ void sab_input_handle_event(const SDL_Event* event) {
       sab_keyboard_set(sab_dik_from_scancode((uint32_t)event->key.scancode), false, now);
       break;
     case SDL_EVENT_MOUSE_MOTION:
-      sab_mouse_add_motion((int32_t)lroundf(event->motion.xrel),
-                           (int32_t)lroundf(event->motion.yrel), now);
+      add_scaled_motion(event->motion.xrel, event->motion.yrel, now);
       break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP: {
