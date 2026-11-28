@@ -118,6 +118,11 @@ static void add_scaled_motion(float xrel, float yrel, uint32_t now) {
   sab_gfx_display_mode(&lw, &lh, &bpp);
   SDL_Window* window = sab_main_window();
   if (window != NULL) SDL_GetWindowSize(window, &ww, &wh);
+  static uint32_t last_lw;
+  if (lw != last_lw) {
+    last_lw = lw;
+    sab_log("dinput: mouse scale logical %ux%u, window %dx%d", lw, lh, ww, wh);
+  }
   if (lw != 0 && lh != 0 && ww > 0 && wh > 0) {
     xrel *= (float)lw / (float)ww;
     yrel *= (float)lh / (float)wh;
