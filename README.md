@@ -169,6 +169,8 @@ tracked as such.
 
 ## License
 
+The code in this repository is released under the [MIT License](LICENSE).
+
 The native widescreen signatures and behavior are based on AlphaYellow's
 [SecretAgentBarbieWidescreenFix](https://github.com/alphayellow1/AlphaYellowWidescreenFixes)
 (MIT). dgVoodoo2 and SDL3 keep their own licenses; see
